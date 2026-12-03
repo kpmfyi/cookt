@@ -1,0 +1,12 @@
+.git
+.venv
+data
+docs
+**/node_modules
+**/dist
+**/test-results
+**/.env*
+**/*.local
+**/__pycache__
+CLAUDE.md
+HANDOFF.md

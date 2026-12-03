@@ -90,6 +90,8 @@ def model_slot() -> Iterator[None]:
 
 def _post(url: str, payload: dict[str, Any], *, timeout: float, attempts: int = 6) -> dict:
     delay = 5.0
+    if not url.startswith(("http://", "https://")):
+        raise ModelUnavailable("model endpoint is not configured")
     last: Exception | None = None
     for attempt in range(1, attempts + 1):
         try:
@@ -105,6 +107,13 @@ def _post(url: str, payload: dict[str, Any], *, timeout: float, attempts: int = 
             if isinstance(exc, httpx.HTTPStatusError) and status not in RETRY_STATUS:
                 raise ModelUnavailable(f"model endpoint returned {status}") from exc
             last = exc
+            # Nothing listening means the server is off, not busy: retry once, quickly.
+            # (A model swap answers 503 and keeps the long backoff below.)
+            if isinstance(exc, httpx.ConnectError):
+                attempts = min(attempts, 2)
+                delay = min(delay, 1.0)
+            if attempt >= attempts:
+                break
             log.warning("model call attempt %s failed (%s); retrying in %.0fs", attempt, exc, delay)
             time.sleep(delay)
             delay = min(delay * 2, 60)

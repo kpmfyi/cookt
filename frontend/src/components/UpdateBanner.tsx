@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { loadCatalog } from "../lib/catalog";
 import styles from "./UpdateBanner.module.css";
 
 let updateRequested = false;
@@ -7,6 +8,24 @@ let updateRequested = false;
 export function UpdateBanner() {
   const [waiting, setWaiting] = useState<ServiceWorker | null>(null);
   const [online, setOnline] = useState(navigator.onLine);
+  const [serverUp, setServerUp] = useState(true);
+
+  useEffect(() => {
+    const sw = navigator.serviceWorker;
+    if (!sw) return;
+    const heard = (event: MessageEvent) => {
+      if (event.data?.type === "server") setServerUp(Boolean(event.data.up));
+    };
+    sw.addEventListener("message", heard);
+    return () => sw.removeEventListener("message", heard);
+  }, []);
+
+  // Notice when the server comes back without needing a reload.
+  useEffect(() => {
+    if (serverUp) return;
+    const timer = setInterval(() => void loadCatalog(), 15_000);
+    return () => clearInterval(timer);
+  }, [serverUp]);
 
   useEffect(() => {
     const on = () => setOnline(true);
@@ -40,7 +59,7 @@ export function UpdateBanner() {
   if (waiting) {
     return (
       <div className={styles.banner} role="status">
-        🆕 A new version of cookt is ready.
+        A new version of cookt is ready.
         <button
           type="button"
           onClick={() => {
@@ -54,7 +73,14 @@ export function UpdateBanner() {
     );
   }
   if (!online) {
-    return <div className={`${styles.banner} ${styles.offline}`} role="status">📴 Offline — reading from this device</div>;
+    return <div className={`${styles.banner} ${styles.offline}`} role="status">Offline. Saved recipes still work.</div>;
+  }
+  if (!serverUp) {
+    return (
+      <div className={`${styles.banner} ${styles.offline}`} role="status">
+        Kitchen server is off. Saved recipes still work; most changes won&rsquo;t save.
+      </div>
+    );
   }
   return null;
 }

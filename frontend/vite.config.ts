@@ -34,14 +34,17 @@ function serviceWorker(): Plugin {
   };
 }
 
+// Development API. Not 8088: that is the live household app.
+const api = process.env.COOKT_DEV_API ?? "http://127.0.0.1:8089";
+
 export default defineConfig({
   plugins: [react(), serviceWorker()],
   build: { target: "es2022", sourcemap: false, assetsInlineLimit: 0 },
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:8088",
-      "/images": "http://127.0.0.1:8088",
-      "/mcp": "http://127.0.0.1:8088",
+      "/api": api,
+      "/images": api,
+      "/mcp": api,
     },
   },
   test: { environment: "jsdom", include: ["src/**/*.test.ts", "src/**/*.test.tsx"] },

@@ -1,26 +1,19 @@
 #!/usr/bin/env bash
-# Control the cookt server, which runs as the user systemd service cookt-household.service
-# (install it from deploy/cookt-household.service).
-# Usage: scripts/demo.sh start|stop|restart|status|logs
+# Control the live app (Docker Compose). Usage: scripts/demo.sh start|stop|restart|status|logs|deploy
 set -euo pipefail
-UNIT=cookt-household.service
-PORT="${COOKT_PORT:-8088}"
-
-wait_up() {
-  for _ in $(seq 1 40); do
-    if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
-      echo "up: http://127.0.0.1:$PORT"; return
-    fi
-    sleep 0.5
-  done
-  echo "did not come up; see: journalctl --user -u $UNIT -n 80"; exit 1
+cd "$(dirname "$0")/.."
+# Ports come from deploy/ports.env; machine-only settings (COOKT_TZ, …) from .env, which wins.
+compose() {
+  local files=(--env-file deploy/ports.env)
+  [ ! -f .env ] || files+=(--env-file .env)
+  docker compose "${files[@]}" "$@"
 }
-
 case "${1:-status}" in
-  start) systemctl --user start "$UNIT"; wait_up ;;
-  stop) systemctl --user stop "$UNIT" && echo "stopped" ;;
-  restart) systemctl --user restart "$UNIT"; wait_up ;;
-  status) systemctl --user is-active "$UNIT" && curl -fsS "http://127.0.0.1:$PORT/api/health" && echo || echo "not running" ;;
-  logs) journalctl --user -u "$UNIT" -n 80 --no-pager ;;
-  *) echo "usage: $0 start|stop|restart|status|logs"; exit 2 ;;
+  start) compose up -d --wait app ;;
+  deploy) compose build app && compose up -d --wait app && compose up -d backup ;;
+  stop) compose stop ;;
+  restart) compose restart app ;;
+  status) compose ps ;;
+  logs) compose logs --tail 80 app ;;
+  *) echo "usage: $0 start|stop|restart|status|logs|deploy"; exit 2 ;;
 esac
