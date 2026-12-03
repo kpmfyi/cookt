@@ -1,12 +1,16 @@
 import { useState } from "react";
 import { FACETS, type Facet, type FacetCount } from "../lib/library";
-import { Flag, Mark } from "./Marks";
 import styles from "./FacetBar.module.css";
 
 const LABELS: Record<Facet, string> = { course: "Course", cuisine: "Cuisine", protein: "Protein", diet: "Diet" };
 
 /** Filter panel (opened from the library's Filter button). Multi-select; counts update live. */
 const SHORT = 8; // long tails (cuisines) collapse behind "+N more"
+
+/** Tag values are stored lower-case ("main", "beef"); show them like the cuisines ("Main"). */
+function label(value: string): string {
+  return value.charAt(0).toUpperCase() + value.slice(1);
+}
 
 export function FacetPanel({ id, counts, onToggle }: { id?: string; counts: Record<Facet, FacetCount[]>; onToggle: (facet: Facet, value: string) => void }) {
   const [expanded, setExpanded] = useState<Facet | null>(null);
@@ -26,8 +30,7 @@ export function FacetPanel({ id, counts, onToggle }: { id?: string; counts: Reco
                   disabled={!option.selected && option.count === 0}
                   onClick={() => onToggle(facet, option.value)}
                 >
-                  {facet === "cuisine" ? <Flag cuisine={option.value} size={18} /> : <Mark kind={facet} value={option.value} size={19} label={false} />}
-                  {option.value}
+                  {label(option.value)}
                   <span className={styles.count}>{option.count}</span>
                 </button>
               ))}

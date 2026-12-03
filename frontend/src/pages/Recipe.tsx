@@ -2,19 +2,17 @@ import { useCallback, useEffect, useState } from "react";
 import { CookedDialog } from "../components/CookedDialog";
 import { Icon } from "../components/Icon";
 import { IngredientList } from "../components/IngredientList";
-import { DishMarks, Emoji } from "../components/Marks";
-import { ScaleControl } from "../components/ScaleControl";
+import { PhotoViewer } from "../components/PhotoViewer";
+import { ScaleControl, UnitsSelect } from "../components/ScaleControl";
 import { StepText } from "../components/StepText";
 import { api, del, post } from "../lib/api";
 import { findRecipe, patchRecipe, refreshCatalog, useCatalog } from "../lib/catalog";
-import { formatMinutes } from "../lib/durations";
-import { formatQuantity } from "../lib/fractions";
+import { durationSpans, formatMinutes } from "../lib/durations";
 import { usePerson, useUnits } from "../lib/prefs";
 import { loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
-import { closeTab, openTab, useTabs } from "../lib/tabs";
 import type { Recipe as RecipeT } from "../lib/types";
-import { RecipeExtras, type RecipeDetail } from "./RecipeExtras";
+import { RecipeExtras, RecipeMenu, type RecipeDetail } from "./RecipeExtras";
 import styles from "./Recipe.module.css";
 
 export function useRecipeDetail(id: string | undefined) {
@@ -54,27 +52,44 @@ function MissingRecipe({ slug }: { slug: string }) {
 
 const PLAIN_YIELD = /^\s*(serves|servings?|yield)?\s*:?\s*\d+(\s*(-|to)\s*\d+)?\s*(servings?(\(s\))?|people|portions)?\s*$/i;
 
+/**
+ * A photo earns the full-width band only when it has the pixels for it: a phone draws a 375pt-wide
+ * band with at least 2 device pixels per point. Smaller files (many imports are 280px) show as a
+ * sharp inset beside the title instead of a soft band. Detail lives in the full-screen viewer.
+ */
+const BAND_MIN_WIDTH = 750;
+/** Past this many characters a title steps down one size on iPad, so it stays within 3–4 lines. */
+const LONG_TITLE = 34;
+
 function RecipeView({ recipe }: { recipe: RecipeT }) {
   const units = useUnits();
   const person = usePerson();
-  const [tab, setTab] = useState<"ingredients" | "method">("ingredients");
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [cookedOpen, setCookedOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [viewerOpen, setViewerOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const { detail, reload } = useRecipeDetail(recipe.id);
   const checked = new Set(progress.checked);
   const favorite = recipe.favorites.includes(person) || (!person && recipe.favorites.length > 0);
-  const kept = useTabs().some((t) => t.id === recipe.id);
+
+  const image = recipe.image;
+
+  const photo = !image ? null : (image.width ?? 0) >= BAND_MIN_WIDTH ? "band" : "inset";
 
   useEffect(() => {
     document.title = `${recipe.title} · cookt`;
-    const onScroll = () => setScrolled(window.scrollY > 120);
+    // The bar shows the title once the big title has gone under it.
+    const threshold = photo === "band" ? Math.min(window.innerWidth, 560) * (2 / 3) + 90 : 90;
+    const onScroll = () => setScrolled(window.scrollY > threshold);
+    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       window.removeEventListener("scroll", onScroll);
       document.title = "cookt";
     };
-  }, [recipe.title]);
+  }, [recipe.title, photo]);
 
   const update = (patch: Partial<typeof progress>) => {
     const next = { ...progress, ...patch };
@@ -108,80 +123,89 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
 
   const doc = recipe.document;
   const total = recipe.total_minutes ?? ((recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0) || null);
-  const facts: React.ReactNode[] = [];
-  if (total) facts.push(<span key="time"><Emoji char="⏱️" label="Time" size={16} /> {formatMinutes(total)}</span>);
-  if (recipe.servings) facts.push(<span key="serv"><Emoji char="👥" label="Servings" size={16} /> {formatQuantity(recipe.servings)}</span>);
-  else if (doc.yield_text) facts.push(<span key="yield"><Emoji char="👥" label="Yield" size={16} /> {doc.yield_text}</span>);
-  if (recipe.source_site || recipe.credit) {
-    const name = recipe.credit ?? recipe.source_site;
-    facts.push(
-      <span key="src">
-        <Emoji char="🔗" label="Source" size={16} /> {recipe.source_url ? <a href={recipe.source_url} target="_blank" rel="noreferrer">{name}</a> : name}
-      </span>,
-    );
-  }
+  const steps = doc.instruction_sections.flatMap((s) => s.steps);
+  const timed = steps.filter((step) => durationSpans(step.text).length > 0).length;
+  const author = recipe.source_author ?? recipe.credit ?? null;
+  const site = recipe.source_site ?? (recipe.source_url ? hostname(recipe.source_url) : null);
+  const byline = [author, site && site !== author ? site : null].filter(Boolean).join(", ");
+  const resume = progress.step > 0 && progress.step < steps.length ? progress.step + 1 : null;
+  const cookLabel = resume ? `Resume at step ${resume}` : "Cook";
   let stepNumber = 0;
 
   return (
-    <article className={styles.page}>
+    <article className={styles.page} data-photo={photo ?? undefined}>
       <div className={styles.topbar}>
         <a className={styles.iconButton} {...linkProps("/")} aria-label="Back to library"><Icon name="back" /></a>
         <span className={styles.topTitle} data-shown={scrolled}>{recipe.title}</span>
-        <button
-          type="button"
-          className={`${styles.iconButton} ${styles.keep}`}
-          aria-pressed={kept}
-          aria-label={kept ? "Close this recipe's tab" : "Keep open in a tab"}
-          title={kept ? "Open in a tab" : "Keep open in a tab"}
-          onClick={() => (kept ? closeTab(recipe.id) : openTab(recipe.id, "read"))}
-        >
-          <Emoji char="📌" size={20} />
-        </button>
         <button type="button" className={styles.iconButton} aria-pressed={favorite} aria-label={favorite ? "Remove favorite" : "Add favorite"} onClick={toggleFavorite}>
-          <Emoji key={String(favorite)} char={favorite ? "❤️" : "🤍"} size={22} animate="pop" />
+          <Icon name="heart" size={22} filled={favorite} />
         </button>
-        <a className={styles.cook} {...linkProps(`/r/${recipe.slug}/cook`)}><Emoji char="🔥" size={18} /> Cook</a>
+        <button type="button" className={styles.iconButton} aria-haspopup="dialog" aria-label="More actions" onClick={() => setMenuOpen(true)}>
+          <Icon name="more" size={24} />
+        </button>
+        <a className={`${styles.cook} ${styles.cookTop}`} {...linkProps(`/r/${recipe.slug}/cook`)}>{cookLabel}</a>
       </div>
 
       <div className={styles.layout}>
         <header className={styles.head}>
-          <h1>{recipe.title}</h1>
-          <p className={styles.facts}>
-            <DishMarks tags={recipe.tags} cuisineName courseName size={22} className={styles.marks} />
-            {facts}
-          </p>
+          {image && photo && (
+            <button type="button" className={styles.photo} data-kind={photo} onClick={() => setViewerOpen(true)} aria-label="View photo full screen">
+              <img src={image.src} alt="" decoding="async" width={image.width ?? undefined} height={image.height ?? undefined} />
+            </button>
+          )}
+          <h1 className={styles.title} data-long={recipe.title.length > LONG_TITLE || undefined}>{recipe.title}</h1>
+          <div className={styles.facts}>
+            {total && <span className={styles.time}>{formatMinutes(total)}</span>}
+            {recipe.servings ? (
+              <ScaleControl quiet factor={progress.factor} servings={recipe.servings} onFactor={(factor) => update({ factor })} />
+            ) : (
+              doc.yield_text && <span>{doc.yield_text}</span>
+            )}
+          </div>
+          {byline && (
+            <p className={styles.byline}>
+              {recipe.source_url ? <a href={recipe.source_url} target="_blank" rel="noreferrer">{byline}</a> : byline}
+            </p>
+          )}
         </header>
 
-        <div className={styles.tabs} role="tablist" aria-label="Recipe sections">
-          <button type="button" role="tab" aria-selected={tab === "ingredients"} onClick={() => setTab("ingredients")}>Ingredients</button>
-          <button type="button" role="tab" aria-selected={tab === "method"} onClick={() => setTab("method")}>Method</button>
-        </div>
-
         <div className={styles.sheet}>
-          <section className={`${styles.panel} ${styles.ingredientsPanel} ${tab !== "ingredients" ? styles.hiddenPhone : ""}`} aria-labelledby="ing-h">
+          <section className={`${styles.panel} ${styles.ingredientsPanel}`} aria-labelledby="ing-h">
+            <div className={styles.ingredientsScroll}>
             <div className={styles.panelHead}>
               <h2 id="ing-h">Ingredients</h2>
-              {doc.yield_text && !PLAIN_YIELD.test(doc.yield_text) && <span className={styles.yield}>{doc.yield_text}</span>}
+              <UnitsSelect />
             </div>
-            <ScaleControl factor={progress.factor} servings={recipe.servings} onFactor={(factor) => update({ factor })} />
-            <div className={styles.ingredientBody}>
-              <IngredientList sections={doc.ingredient_sections} factor={progress.factor} units={units} checked={checked} onToggle={toggle} />
-            </div>
-            {progress.checked.length > 0 && (
-              <button type="button" className={styles.small} onClick={() => update({ checked: [] })}>Clear checks</button>
+            {doc.yield_text && recipe.servings && !PLAIN_YIELD.test(doc.yield_text) && <p className={styles.yield}>{doc.yield_text}</p>}
+            {!recipe.servings && (
+              <div className={styles.scaleRow}>
+                <ScaleControl quiet factor={progress.factor} servings={null} onFactor={(factor) => update({ factor })} />
+              </div>
             )}
+            <IngredientList inline sections={doc.ingredient_sections} factor={progress.factor} units={units} checked={checked} onToggle={toggle} />
+            {progress.checked.length > 0 && (
+              <button type="button" className={styles.textButton} onClick={() => update({ checked: [] })}>Clear checks</button>
+            )}
+            </div>
           </section>
 
-          <section className={`${styles.panel} ${styles.methodPanel} ${tab !== "method" ? styles.hiddenPhone : ""}`} aria-labelledby="method-h">
-            <div className={styles.panelHead}><h2 id="method-h">Method</h2></div>
+          <section className={`${styles.panel} ${styles.methodPanel}`} aria-labelledby="method-h">
+            <div className={styles.panelHead}>
+              <h2 id="method-h">Method</h2>
+              {steps.length > 1 && (
+                <span className={styles.meta}>
+                  {steps.length} steps{timed > 0 && <>, <span className={styles.timed}>{timed} {timed === 1 ? "timer" : "timers"}</span></>}
+                </span>
+              )}
+            </div>
             {recipe.next_time.length > 0 && (
-              <aside className={styles.nextTime} aria-label="For next time">
-                <h3>For next time</h3>
+              <aside className={styles.nextTime} aria-labelledby="next-h">
+                <h3 id="next-h">Next time</h3>
                 <ul>
                   {recipe.next_time.map((note) => (
                     <li key={note.id}>
                       <span>{note.text}</span>
-                      <button type="button" className={styles.small} onClick={() => resolveNote(note.id)}>Done</button>
+                      <button type="button" className={styles.textButton} onClick={() => resolveNote(note.id)}>Done</button>
                     </li>
                   ))}
                 </ul>
@@ -207,21 +231,47 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
             ))}
             {doc.notes.length > 0 && (
               <div className={styles.notes}>
+                <h3>Notes</h3>
                 {doc.notes.map((note, i) => <p key={i}>{note}</p>)}
               </div>
             )}
-            <div className={styles.buttonRow}>
-              <button type="button" className={styles.primaryButton} onClick={() => setCookedOpen(true)}>
-                <Icon name="check" size={18} /> Cooked it
+            <div className={styles.cooked}>
+              <p>Made it? Log it and leave a note for next time.</p>
+              <button type="button" className={styles.outlineButton} onClick={() => setCookedOpen(true)}>
+                <Icon name="check" size={18} /> I cooked this
               </button>
-              <a className={styles.secondaryButton} {...linkProps(`/r/${recipe.slug}/cook`)}>Cook mode</a>
             </div>
           </section>
         </div>
 
-        <RecipeExtras recipe={recipe} detail={detail} reload={reload} />
+        <RecipeExtras recipe={recipe} detail={detail} reload={reload} historyOpen={historyOpen} />
       </div>
+
+      <div className={styles.dock}>
+        <a className={styles.cook} {...linkProps(`/r/${recipe.slug}/cook`)}>{cookLabel}</a>
+      </div>
+
+      <RecipeMenu
+        recipe={recipe}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
+        historyCount={detail?.revisions.length ?? null}
+        onHistory={() => {
+          setHistoryOpen(true);
+          setMenuOpen(false);
+          requestAnimationFrame(() => document.getElementById("history")?.scrollIntoView({ behavior: "smooth", block: "start" }));
+        }}
+      />
+      {image && <PhotoViewer src={image.src} title={recipe.title} open={viewerOpen} onClose={() => setViewerOpen(false)} />}
       <CookedDialog recipeId={recipe.id} open={cookedOpen} onClose={() => setCookedOpen(false)} onSaved={reload} />
     </article>
   );
+}
+
+function hostname(url: string): string | null {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return null;
+  }
 }

@@ -6,11 +6,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-height: 36px;
+  min-height: 38px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
+  color: var(--on-chip);
   font-size: var(--fs--1);
   font-weight: 500;
   white-space: nowrap;
@@ -53,10 +54,8 @@
 
 .menu h2 {
   padding: var(--s-1) var(--s-3) var(--s-2);
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-soft);
 }
 
@@ -96,9 +95,9 @@
   min-width: 0;
   min-height: 40px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--panel);
 }
 
 .add button {

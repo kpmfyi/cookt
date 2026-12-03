@@ -113,10 +113,10 @@ function Editor({ recipe }: { recipe: Recipe }) {
 
   return (
     <form className={styles.page} onSubmit={save}>
+      <div className={styles.head}>
+        <h1>Edit recipe</h1>
+      </div>
       <Ticket className={styles.sheet}>
-        <div className={styles.head}>
-          <h1>Edit recipe</h1>
-        </div>
         <div className={styles.grid}>
           <label className={`${styles.field} ${styles.wide}`}>
             Title

@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { linkProps } from "../lib/router";
-import { Emoji } from "./Marks";
+import { Icon } from "./Icon";
 import { PersonPicker } from "./PersonPicker";
 import { RecipeTabs } from "./RecipeTabs";
 import styles from "./Shell.module.css";
@@ -10,13 +10,15 @@ export interface NavItem { to: string; label: string; icon: string; badge?: numb
 
 export function Shell({ path, nav, children }: { path: string; nav: NavItem[]; children: ReactNode }) {
   const current = (to: string) => (to === "/" ? path === "/" || path.startsWith("/r/") : path.startsWith(to));
+  // Phone: a recipe replaces the bottom bar with its own Cook bar (back is the way out).
+  const docked = /^\/r\/[^/]+\/?$/.test(path);
   return (
-    <div className={styles.shell}>
+    <div className={styles.shell} data-docked={docked || undefined}>
       <nav className={styles.tabbar} aria-label="Main">
         <a className={styles.wordmark} {...linkProps("/")}>cookt</a>
         {nav.map((item) => (
           <a key={item.to} className={styles.tab} aria-current={current(item.to) ? "page" : undefined} {...linkProps(item.to)}>
-            <Emoji char={item.icon} size={22} />
+            <Icon name={item.icon} size={22} />
             <span>
               {item.label}
               {item.badge ? <span className={styles.badge}>{item.badge}</span> : null}

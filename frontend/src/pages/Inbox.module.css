@@ -18,20 +18,25 @@
 
 .head h1 {
   font-size: var(--fs-3);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
 }
 
-.sheet {
-  padding: 0 0 var(--s-5);
-  border-bottom: 1px solid var(--rule-strong);
+/* the import form and each import are grey cards; controls on them are page-coloured */
+.sheet,
+.item {
+  --chip: var(--bg);
+  padding: var(--s-4);
+  border-radius: var(--radius-l);
+  background: var(--panel);
 }
 
-/* import sources: a row of text tabs */
+/* import sources: a row of pills, the chosen one filled */
 .modes {
   display: flex;
   gap: var(--s-1);
   overflow-x: auto;
   margin-bottom: var(--s-3);
-  border-bottom: 1px solid var(--rule);
   scrollbar-width: none;
 }
 
@@ -44,12 +49,12 @@
   min-height: 40px;
   padding: 0 var(--s-3);
   border: 0;
-  background: transparent;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
   font-size: var(--fs--1);
   font-weight: 500;
-  color: var(--ink-soft);
+  color: var(--on-chip);
   white-space: nowrap;
-  box-shadow: inset 0 -2px 0 transparent;
 }
 
 .modes button:hover {
@@ -57,9 +62,9 @@
 }
 
 .modes button[aria-pressed="true"] {
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
 .form {
@@ -79,9 +84,9 @@
   min-width: 0;
   min-height: var(--tap);
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-m);
-  background: var(--surface);
+  background: var(--bg);
   font-size: var(--fs-0);
 }
 
@@ -92,8 +97,7 @@
 
 .form input:focus,
 .form textarea:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px var(--focus);
   outline: none;
 }
 
@@ -110,6 +114,7 @@
   padding: var(--s-4);
   border: 1px dashed var(--rule-strong);
   border-radius: var(--radius-m);
+  background: var(--bg);
   color: var(--ink-soft);
   text-align: center;
   cursor: pointer;
@@ -159,9 +164,9 @@
 }
 
 .secondary {
-  border: 1px solid var(--rule-strong);
-  background: transparent;
-  color: var(--ink);
+  border: 0;
+  background: var(--chip);
+  color: var(--on-chip);
 }
 
 .danger {
@@ -179,16 +184,11 @@
 
 .list {
   display: grid;
-  gap: var(--s-5);
+  gap: var(--s-3);
 }
 
 .list:empty {
   display: none;
-}
-
-.item {
-  padding-bottom: var(--s-5);
-  border-bottom: 1px solid var(--rule-strong);
 }
 
 .itemHead {
@@ -211,22 +211,21 @@
   gap: var(--s-1);
   padding: 2px var(--s-2);
   border-radius: var(--radius-pill);
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  background: var(--surface-2);
+  background: var(--bg);
   color: var(--ink-soft);
 }
 
 .status[data-state="ready"] {
-  background: var(--accent-wash);
-  color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .status[data-state="failed"] {
-  background: color-mix(in srgb, var(--danger) 14%, var(--surface));
+  background: var(--bg);
   color: var(--danger);
+  box-shadow: inset 0 0 0 1.5px var(--danger);
 }
 
 .working::before {
@@ -260,7 +259,7 @@
 }
 
 .steps span[data-on="true"] {
-  color: var(--accent-strong);
+  color: var(--ink);
 }
 
 .side {
@@ -281,19 +280,16 @@
 
 .pane h3 {
   margin-bottom: var(--s-2);
-  font-size: var(--fs--2);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  font-size: var(--fs-0);
+  font-weight: 700;
 }
 
 .source {
   max-height: 520px;
   overflow: auto;
   padding: var(--s-3);
-  background: var(--surface-2);
-  border-radius: var(--radius-s);
+  background: var(--bg);
+  border-radius: var(--radius-m);
   font-size: var(--fs--1);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -310,10 +306,8 @@
 }
 
 .draftTitle {
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  letter-spacing: var(--display-tracking);
-  font-weight: var(--display-weight);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   font-size: var(--fs-2);
   margin-bottom: var(--s-2);
 }
@@ -327,18 +321,17 @@
   padding: 2px 0;
 }
 
+/* a line the reader could not read for sure: a wavy underline, as a proofreader would mark it */
 .uncertain {
-  background: var(--gold-wash);
-  box-shadow: 0 0 0 2px var(--gold-wash);
-  border-left: 3px solid var(--gold);
-  padding-left: 6px;
+  text-decoration: underline wavy var(--ink-soft) 1.5px;
+  text-underline-offset: 4px;
 }
 
 .confirm {
   margin: var(--s-3) 0;
   padding: var(--s-3) var(--s-4);
-  border-left: 3px solid var(--gold);
-  background: var(--gold-wash);
+  border-radius: var(--radius-m);
+  background: var(--bg);
 }
 
 .confirm label {
@@ -352,8 +345,8 @@
 .dupes {
   margin: var(--s-3) 0;
   padding: var(--s-3) var(--s-4);
-  border-left: 3px solid var(--accent);
-  background: var(--accent-wash);
+  border-radius: var(--radius-m);
+  background: var(--bg);
 }
 
 .dupes ul {
@@ -393,10 +386,10 @@
 .editArea {
   width: 100%;
   min-height: 12em;
-  padding: var(--s-2);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-s);
-  background: var(--surface);
+  padding: var(--s-2) var(--s-3);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--bg);
   font: inherit;
   font-size: var(--fs--1);
 }

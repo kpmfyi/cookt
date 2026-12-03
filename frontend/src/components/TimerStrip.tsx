@@ -3,7 +3,6 @@ import { formatRemaining } from "../lib/durations";
 import { recipeColor, showRecipe, useCurrentRecipe } from "../lib/tabs";
 import { addTime, dismissTimer, remainingOf, toggleTimer, useNow, useTimers } from "../lib/timers";
 import { Icon } from "./Icon";
-import { Emoji, heroEmoji } from "./Marks";
 import styles from "./TimerStrip.module.css";
 
 /**
@@ -24,7 +23,7 @@ export function TimerStrip({ inline = false, hidden = false }: { inline?: boolea
         const elsewhere = Boolean(recipe) && timer.recipeId !== current?.id;
         const face = (
           <>
-            <Emoji char={timer.done ? "🔔" : recipe ? heroEmoji(recipe.tags) : "⏱️"} size={16} animate={timer.done ? "pulse" : undefined} />
+            <Icon name={timer.done ? "bell" : "timer"} size={16} />
             <span className={styles.label}>{timer.label}</span>
             <span className={styles.time}>{timer.done ? "Done" : formatRemaining(left)}</span>
           </>

@@ -1,5 +1,6 @@
 /*
- * Library: a search field, a row of three quiet tools, and a ruled list of titles.
+ * Library: a search field, a row of three quiet tools, and the titles grouped on grey cards
+ * (one card per letter or month).
  * Filters live behind the Filter button so the list starts near the top of the screen.
  * Performance note: no blurred box-shadows on per-keystroke-repainted elements (search
  * field, tools, rows). They doubled WebKit's keystroke-to-results time in testing.
@@ -16,8 +17,7 @@
   top: var(--nav-h);
   z-index: 20;
   padding: var(--s-3) 0 var(--s-2);
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
+  background: var(--page-bg);
 }
 
 .searchRow {
@@ -36,17 +36,16 @@
   width: 100%;
   height: var(--tap);
   padding: 0 44px 0 42px;
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-m);
-  background: var(--surface);
+  background: var(--panel);
   font-size: var(--fs-0);
   outline: none;
   appearance: none;
 }
 
 .search input:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 1px var(--accent);
+  box-shadow: 0 0 0 2px var(--focus);
 }
 
 .search input::placeholder {
@@ -94,25 +93,24 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 34px;
+  height: 38px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink);
+  background: var(--chip);
+  color: var(--on-chip);
   font-size: var(--fs--1);
   font-weight: 500;
   white-space: nowrap;
 }
 
 .tool:hover {
-  background: var(--surface-2);
+  background: var(--chip-hover);
 }
 
 .tool[aria-pressed="true"] {
-  border-color: var(--accent);
-  background: var(--accent-wash);
-  color: var(--accent-strong);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 
@@ -145,7 +143,7 @@
   text-underline-offset: 3px;
 }
 
-/* --- results: one ruled list with group headings (a letter, or a month) --- */
+/* --- results: group headings (a letter, or a month), each group's rows on one grey card --- */
 
 .list {
   list-style: none;
@@ -155,28 +153,20 @@
 
 .item {
   content-visibility: auto;
-  contain-intrinsic-size: auto 64px;
-  border-bottom: 1px solid var(--rule);
+  contain-intrinsic-size: auto 76px;
 }
 
 .group {
-  padding: var(--s-5) 0 var(--s-1);
-  font-size: var(--fs--2);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--accent-strong);
-  border-bottom: 1px solid var(--rule-strong);
+  padding: var(--s-5) 0 var(--s-2);
+  font-size: var(--fs-0);
+  font-weight: 700;
+  color: var(--ink);
 }
 
 .letter {
-  padding-bottom: 0;
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
   font-size: var(--fs-2);
-  font-weight: var(--display-weight);
-  letter-spacing: 0;
-  text-transform: none;
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   line-height: 1.1;
 }
 
@@ -193,27 +183,45 @@
   column-gap: var(--s-3);
   align-items: baseline;
   min-height: 68px;
-  padding: var(--s-4) 0;
+  padding: var(--s-3) var(--s-4);
+  background: var(--panel);
   text-decoration: none;
   color: inherit;
 }
 
+/* rows of one group join into a card: rounded at its first and last row, ruled between */
+.item[data-heading] .link {
+  border-top-left-radius: var(--radius-l);
+  border-top-right-radius: var(--radius-l);
+}
+
+.item:has(+ .item[data-heading]) .link,
+.item:last-child .link {
+  border-bottom-left-radius: var(--radius-l);
+  border-bottom-right-radius: var(--radius-l);
+}
+
+.item:not([data-heading]) .link::before {
+  content: "";
+  position: absolute;
+  inset: 0 var(--s-4) auto;
+  border-top: 1px solid var(--panel-rule);
+}
+
 .link:hover .title {
-  color: var(--accent-strong);
+  color: var(--ink-soft);
 }
 
 .link:active {
-  background: var(--surface-2);
+  background: var(--chip);
 }
 
 .title {
   grid-column: 1;
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  font-weight: var(--display-weight);
   font-size: var(--fs-1);
-  line-height: 1.18;
-  letter-spacing: -0.01em;
+  font-stretch: var(--title-stretch);
+  font-weight: 700;
+  line-height: 1.15;
   text-wrap: pretty;
 }
 
@@ -234,15 +242,6 @@
   color: var(--ink-faint);
 }
 
-.marks + span::before {
-  content: none;
-}
-
-.marks {
-  margin-right: var(--s-1);
-  color: var(--ink);
-}
-
 .fav {
   grid-column: 2;
   grid-row: 1 / -1;
@@ -250,11 +249,9 @@
 }
 
 .related {
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  color: var(--accent-strong);
+  color: var(--ink-soft);
 }
 
 @media (min-width: 700px) {
@@ -294,4 +291,37 @@
   margin: var(--s-6) auto;
   text-align: center;
   color: var(--ink-soft);
+}
+
+/* A real photo leads the row. With none, the words start at the edge: no stand-in picture. */
+.link[data-photo] {
+  grid-template-columns: 64px minmax(0, 1fr) auto;
+}
+
+.photo {
+  grid-column: 1;
+  grid-row: 1 / -1;
+  align-self: center;
+  width: 64px;
+  height: 64px;
+  object-fit: cover;
+  border-radius: var(--radius-m);
+  background: var(--bg-deep);
+}
+
+.link[data-photo] .title,
+.link[data-photo] .meta {
+  grid-column: 2;
+}
+
+.link[data-photo] .title {
+  align-self: end;
+}
+
+.link[data-photo] .meta {
+  align-self: start;
+}
+
+.link[data-photo] .fav {
+  grid-column: 3;
 }

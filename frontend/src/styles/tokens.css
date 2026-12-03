@@ -1,10 +1,9 @@
 /*
  * cookt design tokens: THE one token file.
  *
- * Direction: emoji maximalism. The interface itself is strictly monotone (white, black and
- * greys, both themes) so that the emoji carry every bit of colour and expression. Words give
- * way to emoji wherever an emoji says it faster; type does the hierarchy; rules and whitespace
- * do the structuring. One family throughout: Archivo (titles in bold). Never Fraunces.
+ * Direction: quiet and fast. White (black) pages, light grey cards for groups, soft filled controls;
+ * food photos bring the colour. Gas-flame blue means one thing: heat or time is running, or a timer
+ * can be started. No emoji in the interface. Archivo throughout.
  * Exception: the Review page diff uses red/green text (--diff-del / --diff-ins).
  * Exception: each open recipe (tab) has a colour its timers share (--recipe-1 … --recipe-6).
  * Dark applies via prefers-color-scheme unless the user picked a theme (html[data-theme]).
@@ -22,14 +21,15 @@
   --rule: #e6e6e6;
   --rule-strong: #bdbdbd;
 
-  /* "colour": the accent is ink. Emoji are the only colour on the page. */
+  /* the accent is ink */
   --accent: #111111; /* primary actions, current step, selected controls */
   --accent-strong: #000000;
   --on-accent: #ffffff;
   --accent-wash: #ededed;
-  --gold: #8a8a8a; /* timer underline */
-  --gold-wash: #f0f0f0;
-  --danger: #111111; /* errors are bold ink with a ⚠️ */
+  --flame: #1a5fd0; /* timers: tappable, or running */
+  --gold: var(--flame); /* timer underline */
+  --gold-wash: #e8f0fc;
+  --danger: #111111; /* errors are bold ink */
   /* the one exception to monotone: red/green text for copy-edit diffs on the Review page */
   --diff-del: #c0282d;
   --diff-ins: #1a7a3a;
@@ -41,6 +41,12 @@
   --recipe-5: #9448c2; /* plum */
   --recipe-6: #c93f82; /* beet */
   --focus: #111111;
+  /* photo viewer: black in both themes */
+  --viewer-bg: #000000;
+  --viewer-ink: #ffffff;
+  --viewer-button: rgb(255 255 255 / 0.16);
+  --viewer-button-hover: rgb(255 255 255 / 0.26);
+  --scrim: rgb(0 0 0 / 0.35); /* behind sheets and dialogs */
 
   /* navigation */
   --chrome: var(--bg);
@@ -51,10 +57,16 @@
   /* type */
   --font-display: var(--font-body);
   --font-body: "Archivo Variable", "Archivo", system-ui, sans-serif;
-  --font-emoji: "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", "Twemoji Mozilla", sans-serif;
   --display-axes: normal;
   --display-weight: 700;
   --display-tracking: -0.015em;
+  /* recipe titles: Archivo's condensed width at a heavy weight, so long names stay large */
+  --title-stretch: 76%;
+  --title-weight: 800;
+  --title-tracking: -0.01em;
+  --fs-title: calc(40rem / 17); /* 40px phone */
+  --fs-title-wide: calc(56rem / 17); /* 56px iPad */
+  --fs-title-wide-long: calc(44rem / 17); /* 44px iPad, titles over 34 characters */
 
   /* scale: 1.2 ratio from a 17px body */
   --fs--2: 0.735rem; /* 12.5px */
@@ -96,6 +108,8 @@
   --radius-l: 14px;
   --radius-pill: 999px;
   --tap: 44px;
+  --cook-h: 52px; /* the one large Cook button */
+  --dock-h: 68px; /* phone: the Cook bar that replaces the bottom bar on Recipe */
 
   --shadow-menu: 0 2px 6px rgba(0, 0, 0, 0.1), 0 16px 40px -12px rgba(0, 0, 0, 0.3);
   --lift: var(--shadow-menu);
@@ -108,7 +122,33 @@
   color-scheme: light;
 }
 
+/*
+ * Surfaces. Pages and their bars are plain --bg, with no dividing line: a bar is the same colour as
+ * the page and simply covers what scrolls under it. Groups of content sit on --panel cards (light
+ * grey, no border, no shadow); lines inside a card are --panel-rule. Small controls (steppers, step
+ * numbers, secondary buttons) are soft --chip fills instead of outlines.
+ */
+:root {
+  --panel: #f3f3f3;
+  --panel-rule: #e0e0e0;
+  --panel-shadow: none;
+  --chip: #ececec;
+  --chip-hover: #e0e0e0;
+  --on-chip: #3a3a3a;
+  --page-bg: var(--bg);
+  --bar-rule: transparent;
+}
+
+
+
 @media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --panel: #161616;
+    --panel-rule: #2a2a2a;
+    --chip: #242424;
+    --chip-hover: #2e2e2e;
+    --on-chip: #d6d6d6;
+  }
   :root:not([data-theme="light"]) {
     --bg: #000000;
     --bg-deep: #141414;
@@ -123,8 +163,9 @@
     --accent-strong: #ffffff;
     --on-accent: #000000;
     --accent-wash: #262626;
-    --gold: #8a8a8a;
-    --gold-wash: #1f1f1f;
+    --flame: #78aaff;
+    --gold: var(--flame);
+    --gold-wash: #14223a;
     --danger: #f2f2f2;
     --focus: #f2f2f2;
     --diff-del: #ff7b7b;
@@ -141,6 +182,14 @@
 }
 
 :root[data-theme="dark"] {
+  --panel: #161616;
+  --panel-rule: #2a2a2a;
+  --chip: #242424;
+  --chip-hover: #2e2e2e;
+  --on-chip: #d6d6d6;
+}
+
+:root[data-theme="dark"] {
   --bg: #000000;
   --bg-deep: #141414;
   --surface: #161616;
@@ -154,8 +203,9 @@
   --accent-strong: #ffffff;
   --on-accent: #000000;
   --accent-wash: #262626;
-  --gold: #8a8a8a;
-  --gold-wash: #1f1f1f;
+  --flame: #78aaff;
+  --gold: var(--flame);
+  --gold-wash: #14223a;
   --danger: #f2f2f2;
   --focus: #f2f2f2;
   --diff-del: #ff7b7b;

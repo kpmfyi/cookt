@@ -14,11 +14,12 @@
   display: grid;
   gap: var(--s-2);
   padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--rule);
 }
 
 .head h1 {
   font-size: var(--fs-3);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
 }
 
 .head p {
@@ -44,11 +45,12 @@
 .segments button {
   min-height: 36px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
   font-size: var(--fs--1);
   font-weight: 600;
+  color: var(--on-chip);
 }
 
 .segments button[aria-selected="true"] {
@@ -73,9 +75,9 @@
 .sort select {
   min-height: 36px;
   padding: 0 var(--s-2);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-s);
-  background: var(--surface);
+  background: var(--panel);
   color: var(--ink);
   font: inherit;
 }
@@ -179,8 +181,7 @@
   justify-content: space-between;
   gap: var(--s-2) var(--s-3);
   padding: var(--s-2) 0;
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
+  background: var(--page-bg);
 }
 
 .position {
@@ -197,9 +198,10 @@
   place-items: center;
   width: 36px;
   height: 36px;
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
+  color: var(--on-chip);
 }
 
 .nav:disabled {
@@ -233,8 +235,9 @@
 }
 
 .secondary {
-  border: 1px solid var(--rule-strong);
-  background: transparent;
+  border: 0;
+  background: var(--chip);
+  color: var(--on-chip);
 }
 
 .delete {
@@ -292,10 +295,8 @@ kbd {
 }
 
 .recipeHead h2 {
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  letter-spacing: var(--display-tracking);
-  font-weight: var(--display-weight);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   font-size: var(--fs-3);
   line-height: var(--lh-tight);
 }
@@ -350,10 +351,8 @@ kbd {
 
 .group h3 {
   padding-bottom: var(--s-1);
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
   color: var(--ink-soft);
 }
 
@@ -404,10 +403,8 @@ kbd {
 }
 
 .arrow {
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-soft);
 }
 

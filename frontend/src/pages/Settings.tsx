@@ -27,8 +27,8 @@ export function Settings() {
         <h2>Kitchen</h2>
         <ul className={styles.links}>
           <li><a {...linkProps("/inbox")}><Icon name="inbox" /> Import inbox</a></li>
-          <li><a {...linkProps("/changes")}><Icon name="spark" /> Changes feed <small>automatic tags &amp; cleanup, undoable</small></a></li>
-          <li><a {...linkProps("/review")}><Icon name="edit" /> Review copy edits <small>approve, reject or delete recipes</small></a></li>
+          <li><a {...linkProps("/changes")}><Icon name="spark" /><span className={styles.label}>Changes feed<small>Automatic tags and cleanup, undoable</small></span></a></li>
+          <li><a {...linkProps("/review")}><Icon name="edit" /><span className={styles.label}>Review copy edits<small>Approve, reject or delete recipes</small></span></a></li>
           <li><a {...linkProps("/plan")}><Icon name="calendar" /> Week board</a></li>
           <li><a {...linkProps("/shop")}><Icon name="cart" /> Shopping list &amp; pantry staples</a></li>
         </ul>
@@ -39,7 +39,7 @@ export function Settings() {
           <p className={styles.muted}>Local models tag recipes, work out nutrition and pairing profiles in the background.</p>
           <ul className={styles.links}>
             {Object.entries(status.done).map(([step, done]) => (
-              <li key={step}><a {...linkProps("/changes")}>{step}<small>{done} / {status.total}</small></a></li>
+              <li key={step}><a {...linkProps("/changes")}>{step.charAt(0).toUpperCase() + step.slice(1)}<small className={styles.count}>{done} / {status.total}</small></a></li>
             ))}
           </ul>
         </Ticket>
@@ -53,14 +53,14 @@ export function Settings() {
           <div className={styles.segmented} role="group" aria-label="Theme">
             {(["system", "light", "dark"] as Theme[]).map((value) => (
               <button key={value} type="button" aria-pressed={theme === value} onClick={() => themeStore.set(value)}>
-                {value === "system" ? "🌗 Auto" : value === "light" ? "☀️ Light" : "🌙 Dark"}
+                {value === "system" ? "Auto" : value === "light" ? "Light" : "Dark"}
               </button>
             ))}
           </div>
         </div>
         <label className={styles.toggle}>
           <input type="checkbox" checked={restrictions} onChange={(e) => restrictionStore.set(e.target.checked)} />
-          Show 🌾 gluten-free and 🥛 dairy-free marks on dishes
+          Show gluten-free and dairy-free on dishes
         </label>
         {!window.isSecureContext && (
           <p className={styles.muted}>
@@ -93,10 +93,10 @@ function HomeScreen({ recipeCount, photos }: { recipeCount: number; photos: stri
       <h2>Home screen app</h2>
       <div className={styles.item}>
         {standalone ? (
-          <b>✅ Installed. cookt opens full screen from the home screen.</b>
+          <b>Installed. cookt opens full screen from the home screen.</b>
         ) : (
           <>
-            <b>📲 Add cookt to your home screen</b>
+            <b>Add cookt to your home screen</b>
             {isIOS() ? (
               <ol className={styles.steps}>
                 <li>Open this page in Safari at the secure address above.</li>
@@ -112,7 +112,7 @@ function HomeScreen({ recipeCount, photos }: { recipeCount: number; photos: stri
 
       <div className={styles.item}>
         <div className={styles.row}>
-          <b>⏱️ Timer alerts when the screen is locked</b>
+          <b>Timer alerts when the screen is locked</b>
           {push === "on" ? (
             <span className={styles.row}>
               <button
@@ -143,7 +143,7 @@ function HomeScreen({ recipeCount, photos }: { recipeCount: number; photos: stri
 
       <div className={styles.item}>
         <div className={styles.row}>
-          <b>📴 Offline</b>
+          <b>Offline</b>
           <button
             type="button"
             className={styles.button}

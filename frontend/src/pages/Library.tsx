@@ -1,7 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { FacetPanel } from "../components/FacetBar";
 import { Icon } from "../components/Icon";
-import { DishMarks, Emoji } from "../components/Marks";
 import { PersonPicker } from "../components/PersonPicker";
 import { api } from "../lib/api";
 import { searchIds, useCatalog } from "../lib/catalog";
@@ -141,11 +140,10 @@ export function Library() {
   const selectedValues = Object.values(query.selected).flat();
   const filtersActive = query.favorites || selectedValues.length > 0;
 
-  if (state.status === "loading") return <p className={styles.skeleton}><Emoji char="🍳" size={40} animate="pulse" /><br />Loading the catalog…</p>;
+  if (state.status === "loading") return <p className={styles.skeleton}>Loading recipes…</p>;
   if (state.status === "error") {
     return (
       <div className={styles.empty}>
-        <Emoji char="📡" size={56} />
         <h2>Can't reach the kitchen</h2>
         <p>{state.error}. Open cookt once while online so it can keep a copy for offline use.</p>
       </div>
@@ -158,7 +156,7 @@ export function Library() {
         <div className={styles.searchRow}>
           <label className={styles.search}>
             <span className="visually-hidden">Search recipes</span>
-            <span className={styles.searchIcon}><Emoji char="🔍" size={18} /></span>
+            <span className={styles.searchIcon}><Icon name="search" size={18} /></span>
             <input
               ref={inputRef}
               type="search"
@@ -186,7 +184,7 @@ export function Library() {
             aria-pressed={query.favorites}
             onClick={() => setQuery({ favorites: !query.favorites })}
           >
-            <Emoji char={query.favorites ? "❤️" : "🤍"} size={16} /> Favorites
+            <Icon name="heart" size={16} filled={query.favorites} /> Favorites
           </button>
           <button
             type="button"
@@ -225,7 +223,6 @@ export function Library() {
 
       {result.recipes.length === 0 ? (
         <div className={styles.empty}>
-          <Emoji char="🫙" size={56} animate="float" />
           <h2>Nothing here</h2>
           <p>No recipe matches{text.trim() ? ` “${text.trim()}”` : ""} with these filters.</p>
         </div>
@@ -238,16 +235,16 @@ export function Library() {
             return (
             <li key={recipe.id} className={styles.item} data-heading={heading ?? undefined}>
               {heading && <h2 className={`${styles.group} ${heading.length === 1 ? styles.letter : ""}`}>{heading}</h2>}
-              <a className={styles.link} {...linkProps(`/r/${recipe.slug}`)}>
+              <a className={styles.link} data-photo={recipe.image ? true : undefined} {...linkProps(`/r/${recipe.slug}`)}>
+                {recipe.image && <img className={styles.photo} src={recipe.image.thumb} alt="" width={64} height={64} loading="lazy" decoding="async" />}
                 <h3 className={styles.title}>{recipe.title}</h3>
                 <p className={styles.meta}>
-                  <DishMarks tags={recipe.tags} className={styles.marks} />
                   {semantic?.related.has(recipe.id) && !lexicalSet.has(recipe.id) && <span className={styles.related}>related</span>}
                   {fact && <span className={styles.fact}>{fact}</span>}
                   {metaBits(recipe).map((bit) => <span key={bit}>{bit}</span>)}
                 </p>
                 {recipe.favorites.length > 0 && (
-                  <span className={styles.fav}><Emoji char="❤️" label="Favorite" size={15} /></span>
+                  <span className={styles.fav}><Icon name="heart" filled label="Favorite" size={16} /></span>
                 )}
               </a>
             </li>

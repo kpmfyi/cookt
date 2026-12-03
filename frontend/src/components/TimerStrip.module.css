@@ -14,6 +14,13 @@
   scrollbar-width: none;
 }
 
+/* Phone, on a recipe: above the Cook bar that replaces the bottom bar */
+@media (max-width: 699px) {
+  :global([data-docked]) .strip {
+    bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  }
+}
+
 @media (min-width: 700px) {
   .strip {
     bottom: 0;
@@ -68,7 +75,7 @@
   }
 }
 
-/* Emoji, label and time; a button that switches recipe when the timer belongs to another one. */
+/* Label and time; a button that switches recipe when the timer belongs to another one. */
 .face {
   display: flex;
   align-items: center;

@@ -1,18 +1,26 @@
 /*
- * Recipe page: the title, one line of facts, then the recipe. Nothing else above it.
+ * Recipe page. Order of attention: what it is (photo, title), whether to make it now (time,
+ * servings, Cook), what you need (ingredients), then the method. Everything else is quiet and last.
  *
- *   phone (<700)    title, Ingredients/Method tabs, the recipe, then the supporting
- *                   sections in one column.
- *   tablet (≥700)   two columns: ingredients (sticky) on the left, method on the right.
- *                   The supporting sections continue below in the method column's width.
- *   ≥1100           the page is capped at a comfortable reading width and centred.
+ *   phone (<700)   one scroll. A high-resolution photo is a 3:2 band across the column; a
+ *                  small photo is a 120px inset beside the title.
+ *                  The Cook bar replaces the bottom navigation.
+ *   iPad (≥700)    photo beside the title; ingredients (sticky) left, method right.
+ *                  Cook sits in the top bar.
  *
- * --rail is the ingredient column's width; --pad the inner gutter everything aligns to.
+ * One left edge per size: the 16px (phone) or 32px (iPad) gutter.
+ *
+ * Surfaces (see tokens.css):
+ *   page     plain white (black in dark mode); the bars are the same colour, so no edge
+ *   panel    light grey cards: ingredients and the lists below the method
+ *   reading text (the method) sits directly on the page.
  */
 
 .page {
-  --pad: var(--s-4);
-  padding-bottom: var(--s-8);
+  --gutter: var(--s-4);
+  --bar: 52px;
+  min-height: 100dvh;
+  padding-bottom: var(--s-7);
 }
 
 .missing {
@@ -33,18 +41,13 @@
   display: flex;
   align-items: center;
   gap: var(--s-1);
-  height: 52px;
-  padding: 0 var(--s-2);
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: saturate(1.2) blur(12px);
-  border-bottom: 1px solid transparent;
-}
-
-.topbar:has(.topTitle[data-shown="true"]) {
-  border-bottom-color: var(--rule);
+  height: var(--bar);
+  padding: 0 var(--s-1);
+  background: var(--page-bg); /* opaque, the page's own colour */
 }
 
 .iconButton {
+  flex: none;
   display: grid;
   place-items: center;
   width: var(--tap);
@@ -57,24 +60,14 @@
 }
 
 .iconButton:hover {
-  background: var(--surface-2);
-}
-
-.iconButton[aria-pressed="true"] {
-  color: var(--accent);
-}
-
-/* 📌 keep open in a tab: faded until kept */
-.keep[aria-pressed="false"] {
-  opacity: 0.4;
-  filter: grayscale(1);
+  background: var(--chip);
 }
 
 .topTitle {
   flex: 1;
   min-width: 0;
+  padding-left: var(--s-1);
   font-weight: 600;
-  font-size: var(--fs--1);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -86,159 +79,199 @@
   opacity: 1;
 }
 
+/* ---------- Cook ---------- */
+
 .cook {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  height: 38px;
-  margin-left: var(--s-1);
-  padding: 0 var(--s-4);
-  border: 0;
-  border-radius: var(--radius-pill);
+  justify-content: center;
+  height: var(--cook-h);
+  padding: 0 var(--s-5);
+  border-radius: var(--radius-m);
   background: var(--accent);
   color: var(--on-accent);
+  font-size: var(--fs-1);
   font-weight: 600;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .cook:hover {
   background: var(--accent-strong);
 }
 
-.layout {
-  padding: 0 var(--s-4);
+.cookTop {
+  display: none;
+}
+
+.dock {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 0 0;
+  height: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  padding: calc((var(--dock-h) - var(--cook-h)) / 2) var(--gutter) env(safe-area-inset-bottom);
+  background: var(--page-bg);
 }
 
 /* ---------- header ---------- */
 
-.head {
-  padding: var(--s-4) 0 var(--s-5);
+.layout {
+  padding: 0 var(--gutter);
 }
 
-.head h1 {
-  font-size: var(--fs-4);
-  line-height: 1.06;
-  max-width: 22ch;
+.head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  padding: var(--s-2) 0 0;
+}
+
+.photo {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: var(--bg-deep);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* band: across the column, rounded like the panels */
+.photo[data-kind="band"] {
+  margin: 0 0 var(--s-5);
+  aspect-ratio: 3 / 2;
+  border-radius: var(--radius-l);
+}
+
+/* inset: beside the title, at a size its pixels can fill */
+.page[data-photo="inset"] .head {
+  grid-template-columns: minmax(0, 1fr) 120px;
+  column-gap: var(--s-4);
+}
+
+.photo[data-kind="inset"] {
+  grid-column: 2;
+  grid-row: 1;
+  width: 120px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-m);
+}
+
+.title {
+  grid-column: 1;
+  align-self: center;
+  font-size: var(--fs-title);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
+  letter-spacing: var(--title-tracking);
+  line-height: 1;
+  text-wrap: balance;
+  overflow-wrap: break-word;
 }
 
 .facts {
+  grid-column: 1 / -1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-1) var(--s-2);
-  margin-top: var(--s-3);
-  font-size: var(--fs--1);
-  color: var(--ink-soft);
+  gap: var(--s-2) var(--s-5);
+  margin-top: var(--s-4);
   font-variant-numeric: tabular-nums;
-}
-
-.facts > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.facts > span + span {
-  margin-left: var(--s-2);
 }
 
 .facts:empty {
   display: none;
 }
 
-.marks {
-  margin-right: var(--s-1);
-  color: var(--ink);
-}
-
-.facts a {
-  color: inherit;
-}
-
-/* ---------- tabs (phone) ---------- */
-
-.tabs {
-  position: sticky;
-  top: calc(var(--nav-h) + 52px);
-  z-index: 15;
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 0 calc(-1 * var(--s-4));
-  padding: 0 var(--s-4);
-  background: var(--bg);
-  border-bottom: 1px solid var(--rule);
-}
-
-.tabs button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-2);
-  height: 44px;
-  border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font-weight: 500;
-  box-shadow: inset 0 -2px 0 transparent;
-}
-
-.tabs button[aria-selected="true"] {
-  color: var(--ink);
+.time {
   font-weight: 600;
-  box-shadow: inset 0 -2px 0 var(--accent);
 }
 
-/* ---------- the recipe: ingredients + method ---------- */
-
-.panel {
-  padding: var(--s-5) 0 var(--s-6);
-}
-
-.panel h2 {
-  font-size: var(--fs--2);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-
-/* Phone: the tabs already name the panel, so its heading is for screen readers only. */
-@media (max-width: 699px) {
-  .step {
-    grid-template-columns: 1.8rem minmax(0, 1fr);
-  }
-  .panel h2 {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-  .panelHead:not(:has(.yield)) {
-    margin-bottom: 0;
-  }
-}
-
-.panelHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-2);
-  margin-bottom: var(--s-3);
-}
-
-.yield {
+.byline {
+  grid-column: 1 / -1;
+  margin-top: var(--s-3);
   font-size: var(--fs--1);
   color: var(--ink-soft);
 }
 
-.ingredientBody {
-  margin-top: var(--s-4);
+.byline a {
+  color: inherit;
+  text-decoration-color: var(--rule-strong);
 }
 
-.hiddenPhone {
-  display: none;
+.byline a:hover {
+  color: var(--ink);
+}
+
+/* ---------- ingredients + method ---------- */
+
+.panel {
+  min-width: 0;
+  padding-top: var(--s-6);
+}
+
+/* a grey card like the others */
+.ingredientsPanel {
+  --rule: var(--panel-rule);
+  display: flex;
+  flex-direction: column;
+  margin-top: var(--s-5);
+  padding: 0;
+  overflow: hidden;
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+
+.ingredientsScroll {
+  min-height: 0;
+  padding: var(--s-3) var(--s-4) var(--s-2);
+}
+
+.methodPanel {
+  padding-top: var(--s-7);
+}
+
+.panelHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-3);
+  min-height: var(--tap);
+  margin-bottom: var(--s-1);
+}
+
+.panelHead h2,
+.block h2 {
+  font-size: var(--fs-1);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+}
+
+.meta {
+  font-size: var(--fs--1);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.timed {
+  color: var(--flame);
+  font-weight: 600;
+}
+
+.yield {
+  margin-bottom: var(--s-2);
+  font-size: var(--fs--1);
+  color: var(--ink-soft);
+}
+
+.scaleRow {
+  margin-bottom: var(--s-2);
 }
 
 .steps {
@@ -252,54 +285,50 @@
 }
 
 .stepHeading {
+  margin: var(--s-3) 0 var(--s-1);
   font-size: var(--fs-0);
   font-weight: 600;
-  margin-bottom: var(--s-2);
 }
 
 .step {
   display: grid;
-  grid-template-columns: 2.2rem minmax(0, 1fr);
-  gap: var(--s-2);
-  padding: var(--s-4) 0;
-}
-
-.step + .step {
-  border-top: 1px solid var(--rule);
+  grid-template-columns: 2rem minmax(0, 1fr);
+  column-gap: var(--s-3);
+  padding: var(--s-3) 0;
 }
 
 .num {
-  padding-top: 0.15em;
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  letter-spacing: var(--display-tracking);
-  font-weight: 500;
-  font-size: var(--fs-1);
-  line-height: 1;
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  margin-top: -0.1em;
+  border-radius: var(--radius-pill);
+  background: var(--chip);
+  color: var(--on-chip);
+  font-size: var(--fs-0);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   font-variant-numeric: tabular-nums lining-nums;
-  color: var(--accent-strong);
 }
 
 .stepText {
-  font-size: var(--fs-0);
-  line-height: 1.65;
   max-width: var(--measure);
+  line-height: 1.6;
   text-wrap: pretty;
 }
 
 .nextTime {
-  margin-bottom: var(--s-4);
+  margin: var(--s-2) 0 var(--s-3);
   padding: var(--s-3) var(--s-4);
-  border-left: 3px solid var(--gold);
-  background: var(--gold-wash);
+  border-radius: var(--radius-m);
+  background: var(--chip);
 }
 
 .nextTime h3 {
   margin-bottom: var(--s-1);
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 
 .nextTime ul {
@@ -311,84 +340,72 @@
 .nextTime li {
   display: flex;
   justify-content: space-between;
-  gap: var(--s-2);
-  align-items: start;
+  align-items: baseline;
+  gap: var(--s-3);
 }
 
 .nextTime li + li {
   margin-top: var(--s-2);
 }
 
-.small {
-  border: 0;
-  background: none;
-  padding: var(--s-1) 0;
-  color: var(--ink-soft);
-  font-size: var(--fs--1);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  white-space: nowrap;
-}
-
-.small:hover {
-  color: var(--ink);
-}
-
 .notes {
+  max-width: var(--measure);
   margin-top: var(--s-5);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--rule);
   font-size: var(--fs--1);
   color: var(--ink-soft);
-  max-width: var(--measure);
+}
+
+.notes h3 {
+  margin-bottom: var(--s-1);
+  font-size: var(--fs-0);
+  font-weight: 600;
+  color: var(--ink);
 }
 
 .notes p + p {
   margin-top: var(--s-2);
 }
 
-.primaryButton,
-.secondaryButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--s-2);
-  min-height: 40px;
-  padding: 0 var(--s-4);
-  border-radius: var(--radius-pill);
-  font-size: var(--fs--1);
-  font-weight: 600;
-  text-decoration: none;
-  white-space: nowrap;
-}
-
-.primaryButton {
-  border: 0;
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.primaryButton:hover {
-  background: var(--accent-strong);
-}
-
-.secondaryButton {
-  border: 1px solid var(--rule-strong);
-  background: transparent;
-  color: var(--ink);
-}
-
-.secondaryButton:hover {
-  background: var(--surface-2);
-}
-
-.buttonRow {
+.cooked {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  gap: var(--s-3) var(--s-4);
+  margin-top: var(--s-6);
+  font-size: var(--fs--1);
+  color: var(--ink-soft);
+}
+
+.outlineButton {
+  display: inline-flex;
+  align-items: center;
   gap: var(--s-2);
-  margin-top: var(--s-5);
+  min-height: var(--tap);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--chip);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.outlineButton:hover {
+  background: var(--chip-hover);
+}
+
+.textButton {
+  min-height: var(--tap);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--fs--1);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.textButton:hover {
+  color: var(--ink-soft);
 }
 
 .muted {
@@ -396,39 +413,38 @@
   font-size: var(--fs--1);
 }
 
-/* ---------- supporting sections ---------- */
+/* ---------- below the recipe ---------- */
 
 .more {
-  margin-top: var(--s-4);
+  margin-top: var(--s-7);
 }
 
 .block {
   min-width: 0;
-  padding: var(--s-5) 0 var(--s-6);
-  border-top: 1px solid var(--rule);
+  padding-bottom: var(--s-6);
 }
 
 .block h2 {
-  margin-bottom: var(--s-4);
-  font-size: var(--fs--2);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  margin-bottom: var(--s-2);
 }
 
 .log {
+  --rule: var(--panel-rule);
   list-style: none;
   margin: 0;
-  padding: 0;
+  padding: 0 var(--s-4);
   max-width: var(--measure);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  box-shadow: var(--panel-shadow);
 }
 
 .log li {
   display: grid;
   grid-template-columns: 6.5em minmax(0, 1fr) auto;
-  gap: var(--s-2);
-  padding: var(--s-3) 0;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
   font-size: var(--fs--1);
 }
 
@@ -441,60 +457,64 @@
   font-variant-numeric: tabular-nums;
 }
 
-.quietRow {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-2) var(--s-4);
-  margin-top: var(--s-3);
-}
-
-.quietButton {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font-size: var(--fs--1);
-  font-weight: 500;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-
-.quietButton:hover {
-  color: var(--ink);
-}
-
-/* ---------- tablet and up: two columns ---------- */
+/* ---------- iPad and up ---------- */
 
 @media (min-width: 700px) {
   .page {
-    --rail: 280px;
-    --pad: var(--s-5);
+    --gutter: var(--s-6);
+    --rail: 300px;
   }
   .topbar {
-    top: var(--nav-h);
     padding: 0 max(var(--s-4), calc((100% - 1120px) / 2 + var(--s-4)));
+  }
+  .topTitle {
+    font-size: var(--fs-0);
+  }
+  .cookTop {
+    display: flex;
+    height: var(--tap);
+    margin-left: var(--s-2);
+    font-size: var(--fs-0);
+  }
+  .dock {
+    display: none;
   }
   .layout {
     max-width: 1120px;
     margin: 0 auto;
-    padding: 0 var(--s-5);
   }
   .head {
-    padding: var(--s-4) 0 var(--s-5);
-    border-bottom: 1px solid var(--rule);
+    padding-top: var(--s-4);
   }
-  .head {
-    padding: var(--s-5) 0 var(--s-6);
+  .page[data-photo] .head {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 44%);
+    grid-template-rows: auto auto 1fr;
+    column-gap: var(--s-6);
   }
-  .head h1 {
-    font-size: var(--fs-5);
-    line-height: 1.04;
+  .page[data-photo="inset"] .head {
+    grid-template-columns: minmax(0, 1fr) 180px;
   }
-  .tabs {
-    display: none;
+  .title {
+    align-self: end;
   }
-  .hiddenPhone {
-    display: block;
+  .facts,
+  .byline {
+    grid-column: 1;
+  }
+  .photo[data-kind] {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+    margin: 0;
+    border-radius: var(--radius-m);
+  }
+  .photo[data-kind="inset"] {
+    width: 180px;
+  }
+  .title {
+    font-size: var(--fs-title-wide);
+  }
+  .title[data-long] {
+    font-size: var(--fs-title-wide-long);
   }
   .sheet {
     display: grid;
@@ -502,47 +522,37 @@
     column-gap: var(--s-7);
     align-items: start;
   }
-  .panel {
-    padding: var(--s-6) 0 var(--s-7);
+  .methodPanel {
+    padding-top: calc(var(--s-6) + var(--s-3)); /* heading level with "Ingredients" inside its panel */
   }
-  .panel h2 {
-    margin-bottom: var(--s-3);
-  }
+  /* sticky; the list scrolls inside the card */
   .ingredientsPanel {
-    container: ingredients / inline-size;
+    margin-top: var(--s-6);
     position: sticky;
-    top: calc(var(--nav-h) + 52px);
-    max-height: calc(100dvh - var(--nav-h) - 52px);
+    top: calc(var(--nav-h) + var(--bar) + var(--s-3));
+    max-height: calc(100dvh - var(--nav-h) - var(--bar) - var(--s-5));
+  }
+  .ingredientsScroll {
     overflow: auto;
     overscroll-behavior: contain;
+    padding-bottom: var(--s-5);
     scrollbar-width: none;
   }
-  .ingredientsPanel::-webkit-scrollbar {
+  .ingredientsScroll::-webkit-scrollbar {
     display: none;
   }
-  /* the supporting sections sit under the method, in the method column */
   .more {
-    margin-top: 0;
     padding-left: calc(var(--rail) + var(--s-7));
   }
 }
 
-/* Phones on their side: no sticky column; everything scrolls. */
+/* Phones on their side: nothing sticky; everything scrolls. */
 @media (min-width: 700px) and (max-height: 500px) {
-  .head {
-    padding: var(--s-3) 0 var(--s-4);
-  }
-  .head h1 {
-    font-size: var(--fs-3);
+  .title {
+    font-size: var(--fs-title);
   }
   .ingredientsPanel {
     position: static;
     max-height: none;
-  }
-}
-
-@media (min-width: 900px) {
-  .page {
-    --rail: 320px;
   }
 }
