@@ -113,7 +113,7 @@ export function Plan() {
                   return (
                     <li key={entry.id} className={styles.entry} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.id)}>
                       <a {...linkProps(`/r/${entry.slug}`)}>{entry.title}</a>
-                      {byId.get(entry.recipe_id) && <DishMarks tags={byId.get(entry.recipe_id)!.tags} size={17} className={styles.marks} />}
+                      {byId.get(entry.recipe_id) && <DishMarks tags={byId.get(entry.recipe_id)!.tags} />}
                       <div className={styles.entryTools}>
                         <button type="button" onClick={() => setServings(entry, Math.max(1, servings - 1))} aria-label="Fewer servings">−</button>
                         <span className={styles.servings}>{servings} serv.</span>
@@ -121,7 +121,7 @@ export function Plan() {
                         <select aria-label="Move to day" value={day} onChange={(e) => move(entry, e.target.value)}>
                           {days.map((o) => <option key={iso(o)} value={iso(o)}>{fmt(o, { weekday: "short" })}</option>)}
                         </select>
-                        <button type="button" onClick={() => remove(entry)} aria-label="Remove">✕</button>
+                        <button type="button" onClick={() => remove(entry)} aria-label="Remove"><Icon name="close" size={16} /></button>
                       </div>
                     </li>
                   );

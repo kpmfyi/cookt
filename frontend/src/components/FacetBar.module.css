@@ -1,9 +1,12 @@
+/* a grey card; its chips are page-coloured so they stand out from it */
 .panel {
+  --chip: var(--bg);
   display: grid;
   gap: var(--s-3);
   margin-top: var(--s-3);
-  padding: var(--s-3) 0 var(--s-2);
-  border-top: 1px solid var(--rule);
+  padding: var(--s-3) var(--s-4);
+  border-radius: var(--radius-l);
+  background: var(--panel);
 }
 
 .group {
@@ -14,10 +17,8 @@
 }
 
 .label {
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink-soft);
 }
 
@@ -33,20 +34,20 @@
   gap: 5px;
   height: 32px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
+  color: var(--on-chip);
   font-size: var(--fs--1);
   white-space: nowrap;
 }
 
 .chip:hover {
-  background: var(--surface-2);
+  background: var(--chip-hover);
 }
 
 .chip[aria-pressed="true"] {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--on-accent);
   font-weight: 600;
 }
@@ -73,9 +74,7 @@
   background: transparent;
   font-size: var(--fs--1);
   font-weight: 600;
-  color: var(--accent-strong);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+  color: var(--ink);
 }
 
 @media (min-width: 900px) {

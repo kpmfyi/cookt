@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { CookedDialog } from "../components/CookedDialog";
 import { Icon } from "../components/Icon";
-import { Emoji, heroEmoji } from "../components/Marks";
 import { IngredientList } from "../components/IngredientList";
 import { RecipeTabs } from "../components/RecipeTabs";
+import { StepStrip } from "../components/StepStrip";
 import { StepText } from "../components/StepText";
 import { Ticket } from "../components/Ticket";
 import { TimerStrip } from "../components/TimerStrip";
@@ -166,8 +166,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     else if (dx > threshold) go(index - 1);
   };
 
-  // Previous ticket peeks by a sliver; most spare width previews the next ticket.
-  const offset = geometry.wrap > 0 ? Math.min(36, (geometry.wrap - geometry.card) * 0.15) : 0;
+  // Phone (little spare width): the card is centred on the page margins and its neighbours stay
+  // off-screen. Wider: the previous ticket peeks by a sliver; most spare width previews the next.
+  const spare = geometry.wrap - geometry.card;
+  const offset = geometry.wrap <= 0 ? 0 : spare < 64 ? spare / 2 : Math.min(36, spare * 0.15);
   const translate = offset - index * (geometry.card + geometry.gap) + drag;
 
   function finish() {
@@ -178,7 +180,6 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     <div className={styles.cook}>
       <header className={styles.top}>
         <a className={styles.exit} {...linkProps(`/r/${recipe.slug}`)} aria-label="Leave cook mode"><Icon name="close" /></a>
-        <Emoji char={heroEmoji(recipe.tags)} size={26} className={styles.hero} />
         <div className={styles.titleBlock}>
           <h1 className={styles.title}>{recipe.title}</h1>
           <p className={styles.counter}>
@@ -192,17 +193,21 @@ function CookRail({ recipe }: { recipe: Recipe }) {
         </button>
       </header>
 
-      <div className={styles.tabs}><RecipeTabs variant="cook" /></div>
+      <div className={styles.tabs}>
+        <RecipeTabs variant="cook" />
+        <div className={styles.strip}><StepStrip steps={steps} recipeId={recipe.id} index={index} /></div>
+      </div>
 
       <div className={styles.body}>
         <aside className={`${styles.ingredients} ${miseOpen ? styles.ingredientsOpen : ""}`} aria-label="Ingredients">
           <Ticket className={styles.ingredientTicket}>
             <div className={styles.ingredientHead}>
-              <h2>Mise</h2>
+              <h2>Ingredients</h2>
               <span>{checked.size} of {totalIngredients} ready</span>
             </div>
             <div className={styles.ingredientScroll}>
               <IngredientList
+                inline
                 sections={recipe.document.ingredient_sections}
                 factor={progress.factor}
                 units={units}
@@ -263,12 +268,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
               onClick={index !== lastIndex ? () => go(lastIndex) : undefined}
             >
               <div className={`${styles.ticketInner} ${styles.finish}`}>
-                <Emoji char="🛎️" size={64} animate="float" />
-                <h2>Service.</h2>
-                <p>That's every ticket on the rail.</p>
+                <h2>Done cooking</h2>
                 <div>
                   <button type="button" className={`${styles.nav} ${styles.primary}`} onClick={finish}>
-                    <Icon name="check" /> Done — log this cook
+                    <Icon name="check" /> Save how it went
                   </button>
                 </div>
               </div>

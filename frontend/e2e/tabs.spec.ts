@@ -25,7 +25,9 @@ test.describe("open-recipe tabs", () => {
     // A: a timer keeps it open.
     await page.goto(`/r/${a.slug}`);
     await startFirstTimer(page);
-    await expect(page.getByRole("button", { name: "Close this recipe's tab" })).toHaveAttribute("aria-pressed", "true");
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("button", { name: "Close this recipe's tab" })).toBeVisible();
+    await page.keyboard.press("Escape");
 
     // B: shows as a preview next to A until kept.
     await page.goto(`/r/${b.slug}`);
@@ -73,6 +75,7 @@ test.describe("open-recipe tabs", () => {
     await page.setViewportSize(PHONE);
     const [a, b] = await twoTimedRecipes(page);
     await page.goto(`/r/${a.slug}`);
+    await page.getByRole("button", { name: "More actions" }).click();
     await page.getByRole("button", { name: "Keep open in a tab" }).click();
     await page.goto(`/r/${b.slug}`);
     await expect(tabRow(page)).toBeVisible();

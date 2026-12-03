@@ -5,7 +5,6 @@ import { personStore, usePerson } from "../lib/prefs";
 import { linkProps } from "../lib/router";
 import type { Person } from "../lib/types";
 import { Icon } from "./Icon";
-import { Emoji } from "./Marks";
 import styles from "./PersonPicker.module.css";
 
 /** "Who's cooking": names only, no auth. Tags cook-log entries and favorites. Also the way to Settings. */
@@ -46,7 +45,7 @@ export function PersonPicker({ variant }: { variant: "bar" | "inline" | "compact
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        <Emoji char="🧑‍🍳" size={18} />
+        <Icon name="user" size={18} />
         <span className={variant === "compact" ? "visually-hidden" : undefined}>{current ? current.name : "Who's cooking?"}</span>
         {variant === "compact" && current && <span aria-hidden="true" className={styles.initial}>{current.name.slice(0, 1)}</span>}
       </button>

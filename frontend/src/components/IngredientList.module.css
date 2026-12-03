@@ -66,20 +66,6 @@
   overflow-wrap: anywhere;
 }
 
-/* the ingredient's emoji runs inline, a consistent breath before the words */
-.food,
-.foodBlank {
-  display: inline-grid;
-  margin-right: 0.4em;
-  vertical-align: -0.2em;
-}
-
-/* no emoji for this line: keep the words in line with their neighbours */
-.foodBlank {
-  width: 21px;
-  height: 1px;
-}
-
 .checked {
   color: var(--ink-faint);
 }
@@ -113,4 +99,28 @@
     text-align: left;
     white-space: normal;
   }
+}
+
+/* Recipe page: amount first, bold, in the sentence; wrapped lines hang 1em under the first word.
+   One left edge for every row, with or without an amount. */
+.inline .list {
+  display: block;
+}
+
+.inline .item {
+  display: block;
+  min-height: var(--tap);
+  padding: 10px 0 10px 1em;
+  text-indent: -1em;
+  line-height: 1.4;
+}
+
+.inline .amount {
+  text-align: left;
+  white-space: normal;
+}
+
+.inline .item:hover {
+  background: transparent;
+  color: var(--ink-soft);
 }

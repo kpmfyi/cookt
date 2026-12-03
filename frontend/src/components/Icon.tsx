@@ -26,13 +26,18 @@ const PATHS: Record<string, string> = {
   filter: "M4 6h16M7 12h10M10 18h4",
   history: "M3.5 12a8.5 8.5 0 1 0 2.5-6M3 4v4h4M12 8v4.5l3 1.5",
   spark: "M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6",
-  more: "M5 12h.01M12 12h.01M19 12h.01",
+  more: "M5 12h.01M12 12h.01M19 12h.01", // drawn with a heavy stroke: see WEIGHT
   undo: "M9 14 4 9l5-5M4 9h10a6 6 0 0 1 0 12h-3",
   link: "M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1",
   camera: "M4 7h3.5L9 4.5h6L16.5 7H20v12H4V7ZM12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
+  pin: "M9 3h6l-1 7 4 4H6l4-4-1-7ZM12 14v7",
+  bell: "M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17ZM10 21h4",
   store: "M4 10h16v10H4zM3 10l2-6h14l2 6M9 20v-5h6v5",
 };
+
+/* Icons whose shape is only dots need a heavier pen to read at 22px. */
+const WEIGHT: Record<string, number> = { more: 3.4 };
 
 export function Icon({ name, size = 22, filled = false, label }: { name: keyof typeof PATHS | string; size?: number; filled?: boolean; label?: string }) {
   return (
@@ -42,7 +47,7 @@ export function Icon({ name, size = 22, filled = false, label }: { name: keyof t
       viewBox="0 0 24 24"
       fill={filled ? "currentColor" : "none"}
       stroke={filled ? "none" : "currentColor"}
-      strokeWidth={1.8}
+      strokeWidth={WEIGHT[name] ?? 1.8}
       strokeLinecap="round"
       strokeLinejoin="round"
       role={label ? "img" : undefined}

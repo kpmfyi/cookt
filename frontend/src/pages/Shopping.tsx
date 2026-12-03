@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
-import { DishMarks, Emoji } from "../components/Marks";
-import { foodEmoji } from "../lib/foodEmoji";
+import { DishMarks } from "../components/Marks";
 import { useCatalog } from "../lib/catalog";
 import { Ticket } from "../components/Ticket";
 import { api, del, post } from "../lib/api";
@@ -10,10 +9,6 @@ import { queue, shopStore, sync, useShopping } from "../lib/shopping";
 import styles from "./Shopping.module.css";
 
 const SECTION_ORDER = ["produce", "meat & seafood", "dairy & eggs", "bakery", "pantry", "spices & baking", "canned & jarred", "frozen", "international", "drinks", "other"];
-const SECTION_EMOJI: Record<string, string> = {
-  produce: "🥬", "meat & seafood": "🥩", "dairy & eggs": "🥚", bakery: "🥖", pantry: "🥫", "spices & baking": "🧂",
-  "canned & jarred": "🫙", frozen: "🧊", international: "🌍", drinks: "🥤", other: "📦",
-};
 
 export function Shopping() {
   const [tab, setTab] = useState<"list" | "pantry">("list");
@@ -67,7 +62,7 @@ function ShoppingList() {
       {groups.length === 0 && <p className={styles.muted} style={{ marginTop: 12 }}>The list is empty. Add recipes from the week board or a recipe's Plan section.</p>}
       {groups.map((group) => (
         <section key={group.section} className={styles.section}>
-          <h2><Emoji char={SECTION_EMOJI[group.section] ?? "📦"} size={18} /> {group.section}</h2>
+          <h2>{group.section.charAt(0).toUpperCase() + group.section.slice(1)}</h2>
           <ul className={styles.items}>
             {group.items.map((item) => (
               <li key={item.id}>
@@ -80,7 +75,6 @@ function ShoppingList() {
                 >
                   <span className={styles.amount}>{[item.quantity, item.unit].filter(Boolean).join(" ")}</span>
                   <span className={styles.name}>
-                    {item.checked ? <Emoji char="✅" size={17} animate="pop" className={styles.food} /> : foodEmoji(item.name) ? <Emoji char={foodEmoji(item.name)!} size={17} className={styles.food} /> : null}
                     {item.name}
                     {item.sources.length > 0 && <span className={styles.from}>{[...new Set(item.sources.map((s) => s.title))].join(" · ")}</span>}
                   </span>
@@ -122,12 +116,11 @@ function Pantry() {
   return (
     <>
       <Ticket className={styles.sheet} as="section" aria-label="Pantry staples">
-        <h2><Emoji char="🏠" size={18} /> Always have</h2>
+        <h2>Always have</h2>
         <p className={styles.muted}>Staples are left off shopping lists and count as “on hand” below.</p>
         <div className={styles.staples}>
           {staples.map((staple) => (
             <span key={staple} className={styles.staple}>
-              {foodEmoji(staple) && <Emoji char={foodEmoji(staple)!} size={15} className={styles.food} />}
               {staple}
               <button type="button" aria-label={`Remove ${staple}`} onClick={() => del(`/api/pantry/${encodeURIComponent(staple)}`).then(load)}><Icon name="close" size={16} /></button>
             </span>
@@ -146,7 +139,7 @@ function Pantry() {
           {make.map((r) => (
             <li key={r.id}>
               <a {...linkProps(`/r/${r.slug}`)}>{r.title}</a>
-              {byId.get(r.id) && <DishMarks tags={byId.get(r.id)!.tags} size={17} className={styles.marks} />}
+              {byId.get(r.id) && <DishMarks tags={byId.get(r.id)!.tags} />}
               <p className={styles.muted}>{r.percent_to_buy}% to buy{r.to_buy.length ? `: ${r.to_buy.slice(0, 6).join(", ")}${r.to_buy.length > 6 ? "…" : ""}` : " — nothing!"}</p>
             </li>
           ))}

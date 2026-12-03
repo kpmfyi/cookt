@@ -54,18 +54,32 @@ def content_hash(text: str) -> str:
 
 def _load_matrix(conn: sqlite3.Connection) -> tuple[list[str], list[list[float]]]:
     stamp = conn.execute(
-        "SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') FROM embeddings"
+        "SELECT COUNT(*) || ':' || COALESCE(MAX(created_at), '') FROM embeddings "
+        "WHERE model = ?",
+        (settings.embedding_model,),
     ).fetchone()[0]
     with _cache_lock:
         if _matrix["stamp"] != stamp:
             ids, vectors = [], []
             for row in conn.execute(
                 "SELECT e.recipe_id, e.vector FROM embeddings e JOIN recipes r ON r.id = e.recipe_id "
-                "WHERE r.archived_at IS NULL"
+                "WHERE r.archived_at IS NULL AND e.model = ?",  # never mix models' vectors
+                (settings.embedding_model,),
             ):
                 ids.append(row["recipe_id"])
                 vectors.append(llm.normalize(llm.unpack(row["vector"])))
             _matrix.update(stamp=stamp, ids=ids, vectors=vectors)
+            other = conn.execute(
+                "SELECT COUNT(*) FROM embeddings e JOIN recipes r ON r.id = e.recipe_id "
+                "WHERE r.archived_at IS NULL AND e.model != ?",
+                (settings.embedding_model,),
+            ).fetchone()[0]
+            if other:
+                log.error(
+                    "%s recipe embeddings are from another model and are ignored; "
+                    "run: python -m cookt.enrich backfill --steps embedding",
+                    other,
+                )
         return _matrix["ids"], _matrix["vectors"]
 
 
@@ -87,9 +101,13 @@ def semantic(conn: sqlite3.Connection, query: str, limit: int = 40) -> list[dict
     except llm.ModelError as exc:
         log.warning("semantic search unavailable: %s", exc)
         return []
+    if any(len(v) != len(q) for v in vectors):
+        # Same model name but a different size (e.g. a changed server setting).
+        log.error("semantic search off: query has %s numbers, saved embeddings differ", len(q))
+        return []
     scored = sorted(
         (
-            (sum(a * b for a, b in zip(q, v, strict=False)), rid)
+            (sum(a * b for a, b in zip(q, v, strict=True)), rid)
             for rid, v in zip(ids, vectors, strict=True)
         ),
         reverse=True,

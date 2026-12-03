@@ -17,11 +17,12 @@
   justify-content: space-between;
   gap: var(--s-2) var(--s-3);
   padding-bottom: var(--s-4);
-  border-bottom: 1px solid var(--rule);
 }
 
 .head h1 {
   font-size: var(--fs-3);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
 }
 
 .weekNav {
@@ -33,15 +34,16 @@
 .iconButton {
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--rule-strong);
+  width: var(--tap);
+  height: var(--tap);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
+  color: var(--on-chip);
 }
 
 .iconButton:hover {
-  background: var(--surface-2);
+  background: var(--chip-hover);
 }
 
 .range {
@@ -51,14 +53,16 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* one grey card per day */
 .board {
   display: grid;
+  gap: var(--s-2);
 }
 
 @media (min-width: 1000px) {
   .board {
     grid-template-columns: repeat(7, minmax(0, 1fr));
-    column-gap: var(--s-4);
+    column-gap: var(--s-2);
     align-items: start;
   }
 }
@@ -66,19 +70,21 @@
 @media (min-width: 700px) and (max-width: 999px) {
   .board {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: var(--s-6);
+    column-gap: var(--s-2);
   }
 }
 
 .day {
-  padding: var(--s-3) 0 var(--s-2);
-  border-bottom: 1px solid var(--rule);
+  --rule: var(--panel-rule);
+  --chip: var(--bg); /* controls on the card are page-coloured */
+  padding: var(--s-3) var(--s-4) var(--s-2);
+  border-radius: var(--radius-l);
+  background: var(--panel);
 }
 
 @media (min-width: 1000px) {
   .day {
     min-height: 220px;
-    border-bottom: 0;
   }
 }
 
@@ -95,8 +101,7 @@
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  padding-bottom: var(--s-2);
-  border-bottom: 1px solid var(--rule-strong);
+  padding-bottom: var(--s-1);
 }
 
 .dayName {
@@ -104,12 +109,9 @@
   font-size: var(--fs-0);
 }
 
-.today .dayName {
-  color: var(--accent-strong);
-}
-
-.today .dayHead {
-  border-bottom-color: var(--accent);
+/* today: an ink ring around its card */
+.today {
+  box-shadow: inset 0 0 0 2px var(--accent);
 }
 
 .date {
@@ -126,7 +128,7 @@
 
 .entry {
   padding: var(--s-2) 0;
-  border-bottom: 1px solid var(--rule);
+  border-top: 1px solid var(--rule);
   cursor: grab;
 }
 
@@ -138,13 +140,9 @@
 }
 
 .entry a:hover {
-  color: var(--accent-strong);
+  color: var(--ink-soft);
 }
 
-.marks {
-  display: inline-flex;
-  margin-top: 2px;
-}
 
 .entryTools {
   display: flex;
@@ -158,13 +156,13 @@
 
 .entryTools button,
 .entryTools select {
-  min-height: 30px;
+  min-height: 34px;
   padding: 0 var(--s-2);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-s);
-  background: transparent;
+  background: var(--chip);
   font-size: var(--fs--1);
-  color: var(--ink);
+  color: var(--on-chip);
 }
 
 .servings {
@@ -175,18 +173,20 @@
 
 .add {
   width: 100%;
-  min-height: 36px;
+  min-height: var(--tap);
   margin-top: var(--s-1);
+  padding: 0 var(--s-3);
   border: 0;
-  background: transparent;
-  color: var(--ink-soft);
+  border-radius: var(--radius-m);
+  background: var(--chip);
+  color: var(--on-chip);
   font-size: var(--fs--1);
-  font-weight: 500;
+  font-weight: 600;
   text-align: left;
 }
 
 .add:hover {
-  color: var(--accent-strong);
+  background: var(--chip-hover);
 }
 
 .primary {
@@ -210,7 +210,7 @@
 .notice {
   margin: var(--s-3) 0 0;
   padding: var(--s-2) var(--s-3);
-  border-left: 3px solid var(--accent);
-  background: var(--accent-wash);
+  border-radius: var(--radius-m);
+  background: var(--panel);
   font-size: var(--fs--1);
 }

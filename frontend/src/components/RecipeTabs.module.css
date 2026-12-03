@@ -11,9 +11,8 @@
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
-  background: color-mix(in srgb, var(--bg) 94%, transparent);
-  backdrop-filter: saturate(1.2) blur(12px);
-  border-bottom: 1px solid var(--rule);
+  background: var(--page-bg); /* opaque, the page's own colour */
+  border-bottom: 1px solid var(--bar-rule);
 }
 
 .row::-webkit-scrollbar {
@@ -56,14 +55,15 @@
   align-items: center;
   height: 40px;
   max-width: 17rem;
-  border: 1px solid var(--rule-strong);
+  border: 2px solid transparent;
   border-radius: var(--radius-pill);
-  background: var(--bg);
-  color: var(--ink-soft);
+  background: var(--chip);
+  color: var(--on-chip);
 }
 
+/* the recipe on screen: its own colour as a ring (the tab colours are the one exception to grey) */
 .tab[data-current] {
-  border: 2px solid var(--tone);
+  border-color: var(--tone);
   background: color-mix(in srgb, var(--tone) 14%, var(--bg));
   color: var(--ink);
   font-weight: 600;

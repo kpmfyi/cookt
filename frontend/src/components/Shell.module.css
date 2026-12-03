@@ -21,9 +21,8 @@
   grid-auto-columns: 1fr;
   height: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
   padding-bottom: env(safe-area-inset-bottom);
-  background: color-mix(in srgb, var(--chrome) 94%, transparent);
-  backdrop-filter: saturate(1.2) blur(12px);
-  border-top: 1px solid var(--rule);
+  background: var(--page-bg); /* opaque, the page's own colour */
+  border-top: 1px solid var(--bar-rule);
   color: var(--on-chrome);
 }
 
@@ -76,6 +75,16 @@
   display: none;
 }
 
+/* Phone, on a recipe: the page's Cook bar takes the bottom bar's place. */
+@media (max-width: 699px) {
+  .shell[data-docked] .tabbar {
+    display: none;
+  }
+  .shell[data-docked] .main {
+    padding-bottom: calc(var(--dock-h) + env(safe-area-inset-bottom));
+  }
+}
+
 /* iPad / desktop: a quiet top bar, text only */
 @media (min-width: 700px) {
   .tabbar {
@@ -90,7 +99,7 @@
     align-items: center;
     gap: var(--s-1);
     border-top: 0;
-    border-bottom: 1px solid var(--rule);
+    border-bottom: 1px solid var(--bar-rule);
   }
   .tab {
     flex-direction: row;

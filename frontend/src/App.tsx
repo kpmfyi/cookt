@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { Shell, type NavItem } from "./components/Shell";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { loadCatalog } from "./lib/catalog";
@@ -17,10 +17,10 @@ const Review = lazy(() => import("./pages/Review").then((m) => ({ default: m.Rev
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })));
 
 const NAV: NavItem[] = [
-  { to: "/", label: "Recipes", icon: "📖" },
-  { to: "/plan", label: "Plan", icon: "📅" },
-  { to: "/shop", label: "Shop", icon: "🛒" },
-  { to: "/inbox", label: "Inbox", icon: "📥" },
+  { to: "/", label: "Recipes", icon: "book" },
+  { to: "/plan", label: "Plan", icon: "calendar" },
+  { to: "/inbox", label: "Add", icon: "plus" },
+  { to: "/shop", label: "Shop", icon: "cart" },
 ];
 
 function route(path: string) {
@@ -40,20 +40,8 @@ function route(path: string) {
   return { page: <Library />, chrome: true };
 }
 
-function useInboxCount(path: string): number {
-  const [count, setCount] = useState(0);
-  useEffect(() => {
-    fetch("/api/inbox")
-      .then((r) => (r.ok ? r.json() : { items: [] }))
-      .then((d: { items: { status: string }[] }) => setCount(d.items.filter((i) => i.status === "ready").length))
-      .catch(() => undefined);
-  }, [path]);
-  return count;
-}
-
 export function App() {
   const { path } = useLocation();
-  const inboxCount = useInboxCount(path);
   useTabTracking();
   useEffect(() => {
     void loadCatalog();
@@ -70,7 +58,7 @@ export function App() {
   const content = <Suspense fallback={null}>{page}</Suspense>;
   return (
     <>
-      {chrome ? <Shell path={path} nav={NAV.map((item) => (item.to === "/inbox" ? { ...item, badge: inboxCount } : item))}>{content}</Shell> : content}
+      {chrome ? <Shell path={path} nav={NAV}>{content}</Shell> : content}
       <UpdateBanner />
     </>
   );

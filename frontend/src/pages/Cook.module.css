@@ -4,7 +4,7 @@
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
-  background: var(--bg);
+  background: var(--page-bg);
   color: var(--ink);
   overflow: hidden;
 }
@@ -16,7 +16,6 @@
   gap: var(--s-2);
   min-height: 56px;
   padding: calc(env(safe-area-inset-top) + var(--s-1)) var(--s-3) var(--s-1);
-  border-bottom: 1px solid var(--rule);
 }
 
 .exit {
@@ -33,11 +32,11 @@
 }
 
 .exit:hover {
-  background: var(--surface-2);
+  background: var(--chip);
 }
 
-.hero {
-  flex: none;
+.strip {
+  padding: var(--s-2) var(--s-3) 0;
 }
 
 .titleBlock {
@@ -78,11 +77,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  height: 38px;
+  height: 40px;
   padding: 0 var(--s-3);
-  border: 1px solid var(--rule-strong);
+  border: 0;
   border-radius: var(--radius-pill);
-  background: transparent;
+  background: var(--chip);
+  color: var(--on-chip);
   font-weight: 600;
   font-size: var(--fs--1);
   font-variant-numeric: tabular-nums;
@@ -90,7 +90,6 @@
 
 .mise[aria-expanded="true"] {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--on-accent);
 }
 
@@ -121,12 +120,12 @@
 }
 
 .ingredientTicket {
+  --rule: var(--panel-rule);
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: var(--surface);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-m);
+  background: var(--panel);
+  border-radius: var(--radius-l);
 }
 
 .ingredientHead {
@@ -134,16 +133,12 @@
   align-items: baseline;
   justify-content: space-between;
   gap: var(--s-2);
-  padding: var(--s-3) var(--s-4) var(--s-2);
-  border-bottom: 1px solid var(--rule);
+  padding: var(--s-4) var(--s-4) var(--s-2);
 }
 
 .ingredientHead h2 {
-  font-size: var(--fs--2);
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
+  font-size: var(--fs-1);
+  font-weight: 700;
 }
 
 .ingredientHead span {
@@ -173,8 +168,9 @@
   align-items: flex-start; /* tickets hang from the rail at their own height */
   gap: var(--gap);
   padding: var(--s-3) 0 var(--s-3);
-  --gap: var(--s-3);
-  --card: min(86vw, 640px);
+  /* phone: one card between the 16px page margins; the gap keeps its neighbours off-screen */
+  --gap: var(--s-6);
+  --card: calc(100% - 2 * var(--s-4));
   transition: transform var(--dur-rail) var(--ease-rail);
   will-change: transform;
 }
@@ -192,8 +188,7 @@
   display: flex;
   flex-direction: column;
   cursor: pointer;
-  background: var(--surface);
-  border: 1px solid var(--rule);
+  background: var(--panel);
   border-radius: var(--radius-l);
   opacity: 0.55;
   transform: scale(0.95);
@@ -207,7 +202,6 @@
   opacity: 1;
   transform: none;
   cursor: default;
-  border-color: var(--rule-strong);
 }
 
 .doneTicket {
@@ -220,11 +214,6 @@
   overflow: auto;
   overscroll-behavior: contain;
   padding: var(--s-4) var(--s-5) var(--s-5);
-  border-top: 4px solid transparent;
-}
-
-.current .ticketInner {
-  border-top-color: var(--accent);
 }
 
 .doneTicket .num {
@@ -239,14 +228,12 @@
 }
 
 .num {
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  letter-spacing: var(--display-tracking);
-  font-weight: 500;
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   font-size: clamp(3.4rem, 8vh, 5.4rem);
   line-height: 0.8;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .stepMeta {
@@ -264,17 +251,15 @@
 .nextTime {
   margin-bottom: var(--s-4);
   padding: var(--s-3) var(--s-4);
-  border-left: 3px solid var(--gold);
-  background: var(--gold-wash);
+  border-radius: var(--radius-m);
+  background: var(--bg);
   font-size: var(--fs-0);
 }
 
 .nextTime b {
   display: block;
-  font-size: var(--fs--2);
+  font-size: var(--fs--1);
   font-weight: 600;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   color: var(--ink);
 }
 
@@ -287,10 +272,8 @@
 }
 
 .finish h2 {
-  font-family: var(--font-display);
-  font-variation-settings: var(--display-axes);
-  letter-spacing: var(--display-tracking);
-  font-weight: var(--display-weight);
+  font-stretch: var(--title-stretch);
+  font-weight: var(--title-weight);
   font-size: var(--fs-5);
 }
 
@@ -301,7 +284,6 @@
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3) calc(env(safe-area-inset-bottom) + var(--s-2));
   min-height: 72px;
-  border-top: 1px solid var(--rule);
 }
 
 .timers {
@@ -319,10 +301,10 @@
   height: 52px;
   min-width: 52px;
   padding: 0 var(--s-5);
-  border: 1px solid var(--rule-strong);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--ink);
+  border: 0;
+  border-radius: var(--radius-m);
+  background: var(--chip);
+  color: var(--on-chip);
   font-weight: 600;
   font-size: var(--fs-0);
 }
@@ -333,7 +315,6 @@
 
 .primary {
   background: var(--accent);
-  border-color: var(--accent);
   color: var(--on-accent);
   min-width: 140px;
 }
@@ -359,6 +340,7 @@
     display: none;
   }
   .rail {
+    --gap: var(--s-3);
     --card: min(70%, 760px);
   }
   .text {

@@ -1,5 +1,5 @@
 /* Element defaults only. Component styles live next to components (*.module.css). */
-@import "@fontsource-variable/archivo/wght.css";
+@import "@fontsource-variable/archivo/wdth.css"; /* wght + wdth axes: condensed recipe titles */
 
 *,
 *::before,
@@ -11,13 +11,13 @@ html {
   font-size: 17px;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
-  background: var(--bg);
+  background: var(--page-bg);
 }
 
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--bg);
+  background: var(--page-bg);
   color: var(--ink);
   font-family: var(--font-body);
   font-size: var(--fs-0);

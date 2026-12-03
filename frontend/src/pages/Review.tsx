@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Emoji } from "../components/Marks";
 import { Icon } from "../components/Icon";
 import { api, post } from "../lib/api";
 import { refreshCatalog } from "../lib/catalog";
@@ -57,10 +56,10 @@ const GROUPS: { kind: Edit["kind"]; label: string }[] = [
 ];
 
 const DECIDED_LABEL: Partial<Record<Status, string>> = {
-  approved: "✅ Approved",
-  rejected: "↩️ Rejected — text left as it was",
-  kept: "👍 Kept as is",
-  deleted: "🗑️ Deleted from the catalog",
+  approved: "Approved",
+  rejected: "Rejected: text left as it was",
+  kept: "Kept as is",
+  deleted: "Deleted from the catalog",
 };
 
 function Diff({ edit }: { edit: Edit }) {
@@ -264,7 +263,7 @@ export function Review() {
               return (
                 <li key={id}>
                   <button type="button" aria-current={k === index} className={isOpen(item) ? undefined : styles.done} onClick={() => setIndex(k)}>
-                    <span className={styles.qscore}>{item.status === "deleted" ? "🗑️" : !isOpen(item) ? "✓" : item.score ?? "·"}</span>
+                    <span className={styles.qscore}>{item.status === "deleted" ? <Icon name="trash" size={15} label="Deleted" /> : !isOpen(item) ? <Icon name="check" size={15} label="Decided" /> : item.score ?? ""}</span>
                     <span className={styles.qtitle}>{item.title}</span>
                     {item.edits.length > 0 && <small>{item.edits.length}</small>}
                   </button>
@@ -276,7 +275,7 @@ export function Review() {
 
         <main className={styles.main}>
           {!loaded && !message && <p className={styles.muted}>Loading…</p>}
-          {loaded && !current && <p className={styles.empty}><Emoji char="🎉" size={28} /> Nothing here.</p>}
+          {loaded && !current && <p className={styles.empty}>Nothing here.</p>}
           {current && (
             <>
               <div className={styles.bar}>
@@ -310,14 +309,14 @@ export function Review() {
                   <p className={styles.meta}>
                     {current.credit && <span>{current.credit}</span>}
                     {current.source_url && <a href={current.source_url} target="_blank" rel="noreferrer">source <Icon name="external" size={13} /></a>}
-                    {current.score != null && <span className={styles.score} title="Quality of the original text, 1–5">{"★".repeat(current.score)}{"☆".repeat(5 - current.score)}</span>}
+                    {current.score != null && <span className={styles.score} title="Quality of the original text, 1–5">Quality {current.score}/5</span>}
                   </p>
                   {current.summary && <p className={styles.summary}>{current.summary}</p>}
-                  {current.flags.includes("empty") && <p className={styles.flag}>⚠️ Nothing to cook from: the import lost the ingredients or the method.</p>}
-                  {current.flags.includes("exemplar") && <p className={styles.flag}>🏅 Already meets the standard.</p>}
-                  {current.status === "unreviewed" && <p className={styles.flag}>⏳ The model hasn't read this one yet. You can still keep or delete it.</p>}
-                  {current.status === "error" && <p className={styles.flag}>⚠️ The model failed on this recipe: {current.error}</p>}
-                  {current.stale && open && <p className={styles.flag}>⚠️ Edited since the proposal; lines changed since then won't apply.</p>}
+                  {current.flags.includes("empty") && <p className={styles.flag}>Nothing to cook from: the import lost the ingredients or the method.</p>}
+                  {current.flags.includes("exemplar") && <p className={styles.flag}>Already meets the standard.</p>}
+                  {current.status === "unreviewed" && <p className={styles.flag}>The model hasn't read this one yet. You can still keep or delete it.</p>}
+                  {current.status === "error" && <p className={styles.flag}>The model failed on this recipe: {current.error}</p>}
+                  {current.stale && open && <p className={styles.flag}>Edited since the proposal; lines changed since then won't apply.</p>}
                 </header>
 
                 {current.edits.length > 0 && (
@@ -341,7 +340,7 @@ export function Review() {
                               <span className={styles.line}><Diff edit={edit} /></span>
                             </label>
                             <span className={styles.reason}>
-                              {edit.numbers_changed && <span className={styles.numbers} title="A number changed: check amounts, times and temperatures">🔢 number changed</span>}
+                              {edit.numbers_changed && <span className={styles.numbers} title="A number changed: check amounts, times and temperatures">Number changed</span>}
                               {edit.reason}
                             </span>
                           </li>

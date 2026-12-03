@@ -6,7 +6,6 @@ import { closeTab, openTab, recipeColor, tabPath, useCurrentRecipe, useTabs, typ
 import { remainingOf, useNow, useTimers } from "../lib/timers";
 import type { Recipe } from "../lib/types";
 import { Icon } from "./Icon";
-import { Emoji, heroEmoji } from "./Marks";
 import styles from "./RecipeTabs.module.css";
 
 /**
@@ -95,7 +94,7 @@ function TabFace({ recipe, ringing }: { recipe: Recipe; ringing: boolean }) {
   return (
     <>
       <span className={styles.dot} aria-hidden="true" />
-      <Emoji char={ringing ? "🔔" : heroEmoji(recipe.tags)} size={16} animate={ringing ? "pulse" : undefined} />
+      {ringing && <Icon name="bell" size={16} label="Timer done" />}
       <span className={styles.title}>{recipe.title}</span>
     </>
   );

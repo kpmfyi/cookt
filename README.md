@@ -64,7 +64,7 @@ of a photo, tagging, and suggesting copy edits. Nothing is sent to a cloud AI se
 
 <table>
   <tr>
-    <td align="center" width="25%"><img src="docs/images/library-phone-light.webp" alt="Library on a phone: recipes grouped A to Z with cuisine, course and diet emoji"><br><sub>Library</sub></td>
+    <td align="center" width="25%"><img src="docs/images/library-phone-light.webp" alt="Library on a phone: recipes grouped A to Z"><br><sub>Library</sub></td>
     <td align="center" width="25%"><img src="docs/images/method-phone-dark.webp" alt="A recipe's method on a phone in dark mode, with a note for next time and step timers"><br><sub>Method, dark mode</sub></td>
     <td align="center" width="25%"><img src="docs/images/plan-phone-light.webp" alt="The week plan on a phone, one recipe per day"><br><sub>Week plan</sub></td>
     <td align="center" width="25%"><img src="docs/images/changes-phone-dark.webp" alt="The Changes feed: each automatic tag with its evidence and a Revert button"><br><sub>Changes, each one revertible</sub></td>

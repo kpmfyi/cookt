@@ -43,8 +43,12 @@ async function broadcast(message) {
 async function catalog(request) {
   const cache = await caches.open(DATA);
   const cached = await cache.match("/api/catalog");
+  // The phone can be online while the kitchen server is not (502 from the proxy, refused, or hanging).
+  const slow = setTimeout(() => void broadcast({ type: "server", up: false }), 5000);
   const refresh = fetch(request, { cache: "no-store" })
     .then(async (response) => {
+      clearTimeout(slow);
+      await broadcast({ type: "server", up: response.status < 500 });
       if (response.ok) {
         const previous = cached?.headers.get("ETag");
         await cache.put("/api/catalog", response.clone());
@@ -52,7 +56,11 @@ async function catalog(request) {
       }
       return response;
     })
-    .catch(() => null);
+    .catch(async () => {
+      clearTimeout(slow);
+      await broadcast({ type: "server", up: false });
+      return null;
+    });
   if (cached) return cached;
   return (await refresh) || new Response(JSON.stringify({ detail: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } });
 }
@@ -64,6 +72,7 @@ async function networkFirst(request, cacheName, timeoutMs) {
       fetch(request),
       new Promise((_, reject) => setTimeout(() => reject(new Error("timeout")), timeoutMs)),
     ]);
+    if (response.status >= 500) throw new Error("server down");
     if (response.ok) await cache.put(request, response.clone());
     return response;
   } catch {

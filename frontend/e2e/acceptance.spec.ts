@@ -29,7 +29,7 @@ test.describe("§7 acceptance", () => {
     await expect(first).toBeVisible();
     const box = (await first.boundingBox())!;
     console.log(`first ingredient bottom at ${Math.round(box.y + box.height)}px of ${PHONE.height}`);
-    expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height - 58); // above the tab bar
+    expect(box.y + box.height).toBeLessThanOrEqual(PHONE.height - 69); // above the Cook bar (68px + rule)
   });
 
   test("#5 iPad landscape cook mode: ingredients + current step visible, ≥28px, ≥7:1", async ({ page }) => {

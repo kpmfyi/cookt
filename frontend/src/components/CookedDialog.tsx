@@ -77,7 +77,7 @@ export function CookedDialog({ recipeId, open, onClose, onSaved }: { recipeId: s
           <div className={styles.field} role="group" aria-label="Make again?">
             Make again?
             <div className={styles.choices}>
-              {([[true, "👍 Yes"], [false, "👎 No"], [null, "🤷 Not sure"]] as const).map(([value, label]) => (
+              {([[true, "Yes"], [false, "No"], [null, "Not sure"]] as const).map(([value, label]) => (
                 <button key={label} type="button" aria-pressed={again === value} onClick={() => setAgain(value)}>{label}</button>
               ))}
             </div>
