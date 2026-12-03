@@ -32,7 +32,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 32px;
+  height: 40px;
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);
@@ -68,7 +68,7 @@
 }
 
 .more {
-  height: 32px;
+  height: 40px;
   padding: 0 var(--s-2);
   border: 0;
   background: transparent;

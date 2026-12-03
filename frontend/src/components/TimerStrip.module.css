@@ -1,17 +1,14 @@
+/* Sticky at the end of the page (Shell), above the bottom bar: it takes up real space, so
+   nothing scrolls permanently underneath it. Opaque, like every bar. */
 .strip {
-  position: fixed;
+  position: sticky;
   z-index: 25;
-  left: 0;
-  right: 0;
   bottom: calc(60px + env(safe-area-inset-bottom));
   display: flex;
+  flex-wrap: wrap;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3);
-  overflow-x: auto;
-  background: color-mix(in srgb, var(--bg) 90%, transparent);
-  backdrop-filter: saturate(1.2) blur(12px);
-  border-top: 1px solid var(--rule);
-  scrollbar-width: none;
+  background: var(--page-bg);
 }
 
 /* Phone, on a recipe: above the Cook bar that replaces the bottom bar */
@@ -31,9 +28,29 @@
 .inline {
   position: static;
   background: transparent;
-  backdrop-filter: none;
-  border-top: 0;
   padding: 0;
+}
+
+/* Every running timer stays in view (side by side, the second one started off-screen).
+   Phone: one full-width row per timer; past three the stack scrolls instead of growing.
+   Wider: side by side, wrapping onto more lines. */
+@media (max-width: 759px) {
+  .strip {
+    flex-direction: column;
+    max-height: calc(3 * 56px + 4 * var(--s-2));
+    overflow-x: hidden;
+    overflow-y: auto;
+  }
+  .strip .timer {
+    width: 100%;
+  }
+  .strip .face {
+    flex: 1;
+  }
+  .strip .label {
+    flex: 1;
+    max-width: none;
+  }
 }
 
 .timer {
@@ -81,7 +98,7 @@
   align-items: center;
   gap: var(--s-1);
   min-width: 0;
-  min-height: 38px;
+  min-height: var(--tap);
   padding: 0 0 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);
@@ -120,8 +137,8 @@ button.face:hover {
 .icon {
   display: grid;
   place-items: center;
-  width: 38px;
-  height: 38px;
+  width: var(--tap);
+  height: var(--tap);
   border: 0;
   border-radius: var(--radius-pill);
   background: transparent;

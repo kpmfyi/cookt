@@ -202,6 +202,8 @@
 .byline a {
   color: inherit;
   text-decoration-color: var(--rule-strong);
+  padding-block: 14px;
+  margin-block: -14px;
 }
 
 .byline a:hover {
@@ -531,6 +533,10 @@
     position: sticky;
     top: calc(var(--nav-h) + var(--bar) + var(--s-3));
     max-height: calc(100dvh - var(--nav-h) - var(--bar) - var(--s-5));
+  }
+  /* while timers run, the timer bar takes the bottom of the screen: keep the card above it */
+  :global(body:has([role="region"][aria-label="Timers"])) .ingredientsPanel {
+    max-height: calc(100dvh - var(--nav-h) - var(--bar) - var(--s-5) - 72px);
   }
   .ingredientsScroll {
     overflow: auto;

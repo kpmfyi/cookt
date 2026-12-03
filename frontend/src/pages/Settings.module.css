@@ -89,7 +89,7 @@
 
 .segmented button {
   border-radius: var(--radius-pill);
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 var(--s-4);
   border: 0;
   background: transparent;
@@ -154,7 +154,7 @@
 }
 
 .button {
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 var(--s-4);
   border: 0;
   border-radius: var(--radius-pill);

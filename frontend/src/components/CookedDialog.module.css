@@ -62,7 +62,7 @@
 .choices button {
   border-radius: var(--radius-pill);
   flex: 1;
-  min-height: 40px;
+  min-height: var(--tap);
   border: 0;
   background: transparent;
   font-weight: 500;

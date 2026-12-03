@@ -43,7 +43,7 @@
 }
 
 .segments button {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);
@@ -73,7 +73,7 @@
 }
 
 .sort select {
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 var(--s-2);
   border: 0;
   border-radius: var(--radius-s);
@@ -196,8 +196,8 @@
 .nav {
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--tap);
+  height: var(--tap);
   border: 0;
   border-radius: var(--radius-pill);
   background: var(--chip);
@@ -347,6 +347,9 @@ kbd {
   font-size: var(--fs--1);
   text-decoration: underline;
   text-underline-offset: 2px;
+  /* a link inside text: a 44px-tall touch area without moving the line */
+  padding-block: 10px;
+  margin-block: -10px;
 }
 
 .group h3 {

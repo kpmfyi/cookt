@@ -124,7 +124,8 @@ h2.section {
   color: var(--accent-strong);
   font-size: var(--fs--1);
   font-weight: 600;
-  padding: var(--s-2) 0;
+  min-height: var(--tap);
+  padding: 0;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -144,7 +145,7 @@ h2.section {
 }
 
 .chip {
-  min-height: 32px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);

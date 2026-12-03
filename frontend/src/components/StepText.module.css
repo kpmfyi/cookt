@@ -14,6 +14,9 @@
   text-underline-offset: 0.18em;
   cursor: pointer;
   white-space: nowrap;
+  /* a link inside text: a 44px-tall touch area without moving the line */
+  padding-block: 10px;
+  margin-block: -10px;
 }
 
 .timer:hover {

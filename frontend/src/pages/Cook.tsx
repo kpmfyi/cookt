@@ -70,6 +70,13 @@ function CookRail({ recipe }: { recipe: Recipe }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const railRef = useRef<HTMLDivElement>(null);
   const [geometry, setGeometry] = useState({ wrap: 0, card: 0, gap: 12 });
+  // No slide on open: when cooking resumes at step 4 the rail is placed there, not animated from step 1.
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!geometry.card || settled) return;
+    const frame = requestAnimationFrame(() => setSettled(true));
+    return () => cancelAnimationFrame(frame);
+  }, [geometry.card, settled]);
 
   const steps: FlatStep[] = useMemo(() => {
     let n = 0;
@@ -228,7 +235,7 @@ function CookRail({ recipe }: { recipe: Recipe }) {
         >
           <div
             ref={railRef}
-            className={`${styles.rail} ${dragging ? styles.dragging : ""}`}
+            className={`${styles.rail} ${dragging || !settled ? styles.dragging : ""}`}
             style={{ transform: `translate3d(${translate}px, 0, 0)` }}
             aria-live="polite"
           >
