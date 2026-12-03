@@ -34,20 +34,24 @@ mkdirSync("public/splash", { recursive: true });
 async function icon(file, size, { pad = 0, bg = "transparent", radius = true } = {}) {
   await page.setViewportSize({ width: size, height: size });
   const inner = size - pad * 2;
-  // Apple and maskable icons are full-bleed squares: the OS applies its own mask.
-  const clip = radius ? "" : "clip-path: inset(0);";
+  // icon.svg is a full-bleed square. Plain icons (browser, desktop installs) get iOS-like rounded
+  // corners here; Apple and maskable icons stay square because the OS applies its own mask.
+  const clip = radius ? `border-radius:${ROUND};` : "";
   await page.setContent(`<html><body style="margin:0;background:${bg};width:${size}px;height:${size}px;display:grid;place-items:center">
     <img src="${uri}" style="width:${inner}px;height:${inner}px;${clip}"></body></html>`);
   await page.screenshot({ path: `public/icons/${file}`, omitBackground: bg === "transparent" });
 }
 
+const ROUND = "22.37%"; // iOS app-icon corner radius as a share of the side
 await icon("icon-192.png", 192);
 await icon("icon-512.png", 512);
-// Full-bleed variants: no transparent corners (iOS would fill them black).
+// icon.svg is a full-bleed square, so iOS gets it as is (it applies its own corner mask).
 for (const [file, size] of [["apple-touch-icon.png", 180], ["apple-touch-icon-167.png", 167], ["apple-touch-icon-152.png", 152]]) {
-  await icon(file, size, { bg: "#111111", pad: -Math.round(size * 0.06) });
+  await icon(file, size, { bg: "#2b5c46", radius: false });
 }
-await icon("icon-maskable-512.png", 512, { bg: "#111111", pad: 56 });
+// Android crops maskable icons to a circle 40% of the side in radius; the spoon tip reaches 41%,
+// so shrink by ~3%. The padding falls outside every mask shape, so its colour never shows.
+await icon("icon-maskable-512.png", 512, { bg: "#2b5c46", pad: 16, radius: false });
 
 const links = [];
 for (const [w, h, dpr] of SPLASH) {
@@ -57,7 +61,7 @@ for (const [w, h, dpr] of SPLASH) {
       await page.setViewportSize({ width: cw * dpr, height: ch * dpr });
       const s = Math.round(Math.min(cw, ch) * 0.22) * dpr;
       await page.setContent(`<html>${FACE}<body style="margin:0;background:${bg};height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:${s * 0.18}px;font:700 ${s * 0.26}px/1 Archivo,sans-serif;color:${ink};letter-spacing:-0.02em">
-        <img src="${uri}" style="width:${s}px;height:${s}px">cookt</body></html>`);
+        <img src="${uri}" style="width:${s}px;height:${s}px;border-radius:${ROUND}">cookt</body></html>`);
       await page.evaluate(() => document.fonts.ready);
       await page.screenshot({ path: `public/splash/${name}` });
       links.push(
