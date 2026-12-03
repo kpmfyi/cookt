@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="frontend/public/icons/icon.svg" width="112" alt="cookt icon: a chef emoji">
+  <img src="frontend/public/icons/icon.svg" width="112" alt="cookt icon: a steaming bowl of soup">
 </p>
 
 <h1 align="center">cookt</h1>
@@ -212,9 +212,3 @@ cd frontend && npx playwright test --project=chromium  # browser acceptance test
 | `scripts/` | Service control, backup/restore, demo data, FDC loader, evals |
 | `deploy/` | systemd user units |
 | `data/` | Runtime data (gitignored) |
-
-## Credits
-
-The app icon is the 🧑‍🍳 emoji from [Noto Emoji](https://github.com/googlefonts/noto-emoji) by
-Google, used under the Apache License 2.0
-([`frontend/public/icons/LICENSE-noto-emoji.txt`](frontend/public/icons/LICENSE-noto-emoji.txt)).
