@@ -277,19 +277,43 @@
   font-size: var(--fs-5);
 }
 
-/* --- bottom --- */
+/* --- bottom ---
+ * Running timers get their own full-width row above Back / Next, on every screen size. A timer
+ * needs ~300px (label, countdown, pause, +1, dismiss): between the two buttons a phone had ~85px
+ * for it, and wider screens clipped the second timer. With no timers the row is gone. */
 .bottom {
-  display: flex;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "timers timers timers"
+    "back . next";
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3) calc(env(safe-area-inset-bottom) + var(--s-2));
   min-height: 72px;
 }
 
+.bottom:has(.timers:empty) {
+  grid-template-areas: "back . next";
+}
+
+.bottom > :first-child {
+  grid-area: back;
+}
+
+.bottom > :last-child {
+  grid-area: next;
+}
+
 .timers {
-  flex: 1;
+  grid-area: timers;
   min-width: 0;
   overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.timers:empty {
+  display: none;
 }
 
 .nav {

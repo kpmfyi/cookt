@@ -126,6 +126,7 @@
   color: var(--ink);
   font-weight: 500;
   text-align: right;
+  min-height: var(--tap);
 }
 
 .units svg {

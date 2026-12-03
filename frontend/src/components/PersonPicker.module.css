@@ -6,7 +6,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-height: 38px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);
@@ -93,7 +93,7 @@
 .add input {
   flex: 1;
   min-width: 0;
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-m);
@@ -101,7 +101,7 @@
 }
 
 .add button {
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-s);

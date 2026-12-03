@@ -41,7 +41,7 @@
 }
 
 .tabs button {
-  min-height: 38px;
+  min-height: var(--tap);
   padding: 0 var(--s-4);
   border: 0;
   border-radius: var(--radius-pill);
@@ -208,8 +208,8 @@
 }
 
 .staple button {
-  width: 32px;
-  height: 32px;
+  width: var(--tap);
+  height: var(--tap);
   border: 0;
   background: transparent;
   color: var(--ink-soft);

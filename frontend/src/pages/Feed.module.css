@@ -105,7 +105,7 @@
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  min-height: 36px;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 0;
   border-radius: var(--radius-pill);
@@ -123,7 +123,7 @@
 .more {
   display: block;
   margin: var(--s-5) auto 0;
-  min-height: 40px;
+  min-height: var(--tap);
   padding: 0 var(--s-5);
   border: 0;
   border-radius: var(--radius-pill);
@@ -135,4 +135,10 @@
 .empty {
   padding: var(--s-5) 0;
   color: var(--ink-soft);
+}
+
+/* the recipe title heading each change: a 44px-tall touch area without moving the line */
+.sheet h2 a {
+  padding-block: 10px;
+  margin-block: -10px;
 }

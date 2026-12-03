@@ -69,6 +69,7 @@
 
 .form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* lets the URL field shrink, so Import stays on screen at 320px */
   gap: var(--s-2);
 }
 
@@ -201,7 +202,7 @@
 
 .itemHead h2 {
   flex: 1;
-  min-width: 12em;
+  min-width: min(12em, 100%); /* 12em is wider than a 320px phone's card */
   font-size: var(--fs-2);
 }
 
@@ -340,6 +341,30 @@
   align-items: center;
   font-weight: 600;
   margin-top: var(--s-2);
+  min-height: var(--tap);
+}
+
+/* checkboxes: the whole label row is the touch target */
+.form label:has(input[type="checkbox"]),
+.confirm label {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  min-height: var(--tap);
+}
+
+.form input[type="checkbox"],
+.confirm input[type="checkbox"] {
+  width: 22px;
+  height: 22px;
+  margin: 0;
+  accent-color: var(--ink);
+}
+
+/* recipe links inside a sentence: a 44px-tall touch area without moving the line */
+.dupes a {
+  padding-block: 10px;
+  margin-block: -10px;
 }
 
 .dupes {

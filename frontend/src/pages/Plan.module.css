@@ -156,7 +156,7 @@
 
 .entryTools button,
 .entryTools select {
-  min-height: 34px;
+  min-height: var(--tap);
   padding: 0 var(--s-2);
   border: 0;
   border-radius: var(--radius-s);
