@@ -3,14 +3,42 @@ import { createStore, useStore } from "./store";
 
 const location = createStore(window.location.pathname + window.location.search);
 
-window.addEventListener("popstate", () => location.set(window.location.pathname + window.location.search));
+// Pages restore their own scroll (the Recipes list puts its top row back where it was). The browser's
+// automatic restore runs before a page has rendered its rows and would fight that.
+if ("scrollRestoration" in history) history.scrollRestoration = "manual";
+
+/** Called just before the current page is left, while it is still on screen and scrolled. */
+const leaveListeners = new Set<(path: string) => void>();
+export function onLeave(fn: (path: string) => void): () => void {
+  leaveListeners.add(fn);
+  return () => leaveListeners.delete(fn);
+}
+function leave(): void {
+  const from = location.get();
+  leaveListeners.forEach((fn) => fn(from));
+}
+
+window.addEventListener("popstate", () => {
+  leave();
+  location.set(window.location.pathname + window.location.search);
+  window.scrollTo(0, 0);
+});
 
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
   if (to === location.get()) return;
-  if (options.replace) history.replaceState(null, "", to);
-  else history.pushState(null, "", to);
+  leave();
+  // Each entry records the in-app path it was opened from, so back() knows when history.back() is safe.
+  if (options.replace) history.replaceState({ from: history.state?.from ?? null }, "", to);
+  else history.pushState({ from: location.get() }, "", to);
   location.set(to);
   if (!options.replace) window.scrollTo(0, 0);
+}
+
+/** Go to `fallback` the way a back button should: pop history when that is where we came from (so the
+    stack doesn't grow and swipe-back stays sensible), otherwise push it (e.g. a recipe opened by link). */
+export function back(fallback: string): void {
+  if (history.state?.from === fallback) history.back();
+  else navigate(fallback);
 }
 
 export function useLocation(): { path: string; query: URLSearchParams } {

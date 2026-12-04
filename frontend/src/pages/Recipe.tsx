@@ -10,7 +10,7 @@ import { findRecipe, patchRecipe, refreshCatalog, useCatalog } from "../lib/cata
 import { durationSpans, formatMinutes } from "../lib/durations";
 import { usePerson, useUnits } from "../lib/prefs";
 import { loadProgress, saveProgress } from "../lib/progress";
-import { linkProps, navigate } from "../lib/router";
+import { back, linkProps, navigate } from "../lib/router";
 import type { Recipe as RecipeT } from "../lib/types";
 import { RecipeExtras, RecipeMenu, type RecipeDetail } from "./RecipeExtras";
 import styles from "./Recipe.module.css";
@@ -135,7 +135,16 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
   return (
     <article className={styles.page} data-photo={photo ?? undefined}>
       <div className={styles.topbar}>
-        <a className={styles.iconButton} {...linkProps("/")} aria-label="Back to library"><Icon name="back" /></a>
+        <a
+          className={styles.iconButton}
+          href="/"
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+            event.preventDefault();
+            back("/");
+          }}
+          aria-label="Back to library"
+        ><Icon name="back" /></a>
         <span className={styles.topTitle} data-shown={scrolled}>{recipe.title}</span>
         <button type="button" className={styles.iconButton} aria-pressed={favorite} aria-label={favorite ? "Remove favorite" : "Add favorite"} onClick={toggleFavorite}>
           <Icon name="heart" size={22} filled={favorite} />
