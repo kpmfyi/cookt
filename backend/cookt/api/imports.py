@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -233,13 +233,18 @@ async def share_target(request: Request) -> RedirectResponse:
 
 
 @router.get("/api/inbox")
-def list_inbox(include_done: bool = False) -> dict[str, Any]:
+def list_inbox(
+    include_done: bool = False,
+    limit: int = Query(200, ge=1, le=1000),
+    offset: int = Query(0, ge=0),
+) -> dict[str, Any]:
+    """Newest first, one page at a time: a whole cookbook can be waiting, and each item carries its draft."""
     where = "" if include_done else "WHERE status NOT IN ('saved', 'dismissed')"
-    rows = (
-        _conn()
-        .execute(f"SELECT * FROM inbox {where} ORDER BY created_at DESC LIMIT 200")
-        .fetchall()
-    )
+    conn = _conn()
+    total = conn.execute(f"SELECT COUNT(*) FROM inbox {where}").fetchone()[0]
+    rows = conn.execute(
+        f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?", (limit, offset)
+    ).fetchall()
     items = []
     for row in rows:
         item = imports.row_dict(row)
@@ -265,7 +270,7 @@ def list_inbox(include_done: bool = False) -> dict[str, Any]:
             "ORDER BY i.updated_at DESC LIMIT 10"
         )
     ]
-    return {"items": items, "recently_saved": recent}
+    return {"items": items, "total": total, "recently_saved": recent}
 
 
 @router.get("/api/inbox/{inbox_id}")

@@ -188,6 +188,11 @@
   gap: var(--s-3);
 }
 
+.more {
+  justify-self: start;
+  margin-block-start: var(--s-3);
+}
+
 .list:empty {
   display: none;
 }
