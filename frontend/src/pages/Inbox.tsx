@@ -50,8 +50,13 @@ const STATUS_LABEL: Record<string, string> = {
   ready: "Ready to save", failed: "Failed", saved: "Saved",
 };
 
+/** Items per page: a whole imported cookbook can be waiting, and every item renders its draft. */
+const PAGE = 200;
+
 export function Inbox() {
   const [items, setItems] = useState<Item[]>([]);
+  const [total, setTotal] = useState(0);
+  const [shown, setShown] = useState(PAGE);
   const [recent, setRecent] = useState<{ id: string; title: string; slug: string }[]>([]);
   const [offline, setOffline] = useState(false);
   const { query } = useLocation();
@@ -59,14 +64,17 @@ export function Inbox() {
 
   const load = useCallback(async () => {
     try {
-      const data = await api<{ items: Item[]; recently_saved: { id: string; title: string; slug: string }[] }>("/api/inbox");
+      const data = await api<{ items: Item[]; total: number; recently_saved: { id: string; title: string; slug: string }[] }>(
+        `/api/inbox?limit=${shown}`,
+      );
       setItems(data.items);
+      setTotal(data.total ?? data.items.length);
       setRecent(data.recently_saved);
       setOffline(false);
     } catch {
       setOffline(true);
     }
-  }, []);
+  }, [shown]);
   useEffect(() => void load(), [load]);
   const busy = items.some((item) => WORKING.has(item.status));
   useEffect(() => {
@@ -85,6 +93,11 @@ export function Inbox() {
           <InboxItem key={item.id} item={item} onChange={load} highlight={item.id === highlight} />
         ))}
       </div>
+      {total > items.length && (
+        <button type="button" className={`${styles.secondary} ${styles.more}`} onClick={() => setShown((n) => n + PAGE)}>
+          Show {Math.min(PAGE, total - items.length)} more ({total - items.length} waiting)
+        </button>
+      )}
       {!offline && items.length === 0 && (
         <p className={styles.notice}>Nothing waiting. Share a link from Safari (Share → cookt), paste a recipe, or photograph a cookbook page.</p>
       )}

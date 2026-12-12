@@ -252,6 +252,21 @@ def test_upload_to_inbox_and_save(client, tmp_path):
     assert recipe["image"] is not None  # the EPUB's photo came along
 
 
+def test_inbox_pages_past_the_first_page(client, tmp_path):
+    """A whole cookbook can outnumber one page; older items stay reachable via offset."""
+    book = build_epub(tmp_path, [CLASSED, PLAIN], title="The Wok", author="J. Kenji López-Alt")
+    with open(book, "rb") as handle:
+        client.post("/api/import/epub", files={"file": ("the-wok.epub", handle, "application/epub+zip")})
+
+    first = client.get("/api/inbox", params={"limit": 2}).json()
+    rest = client.get("/api/inbox", params={"limit": 2, "offset": 2}).json()
+    assert first["total"] == rest["total"] == 3
+    assert len(first["items"]) == 2 and len(rest["items"]) == 1
+    ids = [i["id"] for i in first["items"] + rest["items"]]
+    assert len(set(ids)) == 3
+    assert client.get("/api/inbox", params={"limit": 0}).status_code == 422
+
+
 def test_upload_rejects_non_epub(client):
     response = client.post(
         "/api/import/epub", files={"file": ("x.epub", b"nope", "application/epub+zip")}
