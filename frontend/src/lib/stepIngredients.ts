@@ -1,4 +1,6 @@
+import { formatQuantity } from "./fractions";
 import type { Ingredient, IngredientSection } from "./types";
+import { splitLine } from "./units";
 
 const STOP = new Set([
   "a", "an", "and", "or", "the", "of", "to", "in", "for", "with", "on", "at", "by", "as", "into",
@@ -30,17 +32,69 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function hasTerm(haystack: string, term: string): boolean {
-  if (!term) return false;
-  // Match singular or simple plural (onion/onions, tomato/tomatoes, berry/berries)
-  const pattern = term.endsWith("ies") && term.length > 4
+const STEP_QTY = String.raw`(?:\d+\s+\d+\/\d+|\d+[¼½¾⅓⅔⅛⅜⅝⅞]|\d+\/\d+|\d+(?:\.\d+)?|[¼½¾⅓⅔⅛⅜⅝⅞])`;
+const STEP_UNIT = String.raw`(?:cups?|tablespoons?|tbsp\.?|teaspoons?|tsp\.?|fl\.?\s?oz\.?|ounces?|oz\.?|pounds?|lbs?\.?|grams?|kg|ml|liters?|litres?|quarts?|pints?|sticks?|cloves?|slices?|sprigs?|stalks?|cans?|pinch(?:es)?|dash(?:es)?)`;
+
+function termPattern(term: string): string {
+  return term.endsWith("ies") && term.length > 4
     ? `${escapeRe(term.slice(0, -3))}(?:y|ies)`
     : term.endsWith("es") && term.length > 4
       ? `${escapeRe(term.slice(0, -2))}(?:e|es)?`
       : term.endsWith("s") && term.length > 3
         ? `${escapeRe(term.slice(0, -1))}s?`
         : `${escapeRe(term)}(?:e?s)?`;
-  return new RegExp(`\\b${pattern}\\b`).test(haystack);
+}
+
+function hasTerm(haystack: string, term: string): boolean {
+  if (!term) return false;
+  return new RegExp(`\\b${termPattern(term)}\\b`).test(haystack);
+}
+
+/**
+ * If the step explicitly states a partial/divided amount for a matched ingredient
+ * (e.g. "1 cup of the flour" out of "1½ cups all-purpose flour", "2 teaspoons salt",
+ * "remaining flour", or "half the butter"), override source_text on a shallow clone
+ * so the chip shows the step's actual amount instead of the full recipe total.
+ */
+function applyStepAmountOverride(stepText: string, item: Ingredient, terms: string[]): Ingredient {
+  const split = splitLine(item.source_text);
+  const rest = (split?.rest || item.source_text).trim();
+
+  for (const term of terms) {
+    const tp = termPattern(term);
+    // 1. Explicit inline quantity + unit right before the ingredient mention
+    const explicitRe = new RegExp(
+      `\\b(${STEP_QTY})\\s*(${STEP_UNIT})\\s+(?:of\\s+)?(?:the\\s+)?(?:[a-z-]+\\s+){0,2}${tp}\\b`,
+      "i",
+    );
+    const explicit = stepText.match(explicitRe);
+    if (explicit) {
+      const qtyStr = explicit[1].trim();
+      const unitStr = explicit[2].trim();
+      return { ...item, source_text: `${qtyStr} ${unitStr} ${rest}` };
+    }
+
+    // 2. "remaining <term>" / "rest of the <term>" -> avoid showing the full total
+    const remainingRe = new RegExp(
+      `\\b(?:remaining|rest\\s+of\\s+the|reserved)\\s+(?:[a-z-]+\\s+){0,2}${tp}\\b`,
+      "i",
+    );
+    if (remainingRe.test(stepText)) {
+      return { ...item, source_text: `Remaining ${rest}` };
+    }
+
+    // 3. "half (of) the <term>"
+    const halfRe = new RegExp(
+      `\\bhalf\\s+(?:of\\s+)?(?:the\\s+)?(?:[a-z-]+\\s+){0,2}${tp}\\b`,
+      "i",
+    );
+    if (halfRe.test(stepText) && split) {
+      const halfQty = formatQuantity(split.qty / 2);
+      const unitPart = split.unitRaw?.trim() ? ` ${split.unitRaw.trim()}` : "";
+      return { ...item, source_text: `${halfQty}${unitPart} ${rest}` };
+    }
+  }
+  return item;
 }
 
 function ingredientTerms(item: Ingredient): string[] {
@@ -73,7 +127,7 @@ export function matchStepIngredients(stepText: string, sections: IngredientSecti
       const terms = ingredientTerms(item);
       if (terms.some((term) => hasTerm(hay, term))) {
         seen.add(item.id);
-        matched.push(item);
+        matched.push(applyStepAmountOverride(stepText, item, terms));
       }
     }
   }

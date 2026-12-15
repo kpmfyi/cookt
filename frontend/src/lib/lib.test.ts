@@ -146,6 +146,28 @@ describe("stepIngredients", () => {
   it("returns empty when a step mentions no ingredients", () => {
     expect(matchStepIngredients("Let rest 5 minutes before serving.", sections)).toEqual([]);
   });
+  it("uses step-specific partial amounts instead of full recipe totals", () => {
+    const batterSections = [
+      {
+        id: "b1",
+        ingredients: [
+          { id: "f1", source_text: "1½ cups all-purpose flour", name: "all-purpose flour" },
+          { id: "s1", source_text: "Kosher salt", name: "kosher salt" },
+          { id: "b1", source_text: "4 tablespoons unsalted butter", name: "unsalted butter" },
+        ],
+      },
+    ];
+    const step1 = matchStepIngredients(
+      "Whisk together 1 cup of the flour and 2 teaspoons salt in a large bowl.",
+      batterSections,
+    );
+    expect(step1.find((i) => i.id === "f1")?.source_text).toBe("1 cup all-purpose flour");
+    expect(step1.find((i) => i.id === "s1")?.source_text).toBe("2 teaspoons Kosher salt");
+
+    const step2 = matchStepIngredients("Dredge the fish in the remaining flour and half the butter.", batterSections);
+    expect(step2.find((i) => i.id === "f1")?.source_text).toBe("Remaining all-purpose flour");
+    expect(step2.find((i) => i.id === "b1")?.source_text).toBe("2 tablespoons unsalted butter");
+  });
 });
 
 describe("globeData", () => {

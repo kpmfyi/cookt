@@ -258,6 +258,7 @@ function CookRail({ recipe }: { recipe: Recipe }) {
         setVoiceNote("");
       } else if (assistantEnabled && !askingRef.current && transcript.split(/\s+/).length >= 2) {
         askingRef.current = true;
+        playChime("step");
         setVoiceNote(`“${transcript}” · thinking…`);
         void askCookAssistant({
           recipeKey: recipe.slug,
