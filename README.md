@@ -64,9 +64,18 @@ of a photo, tagging, and suggesting copy edits. Nothing is sent to a cloud AI se
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/cook-ipad-dark.webp">
     <img src="docs/images/cook-ipad-light.webp" width="820"
-         alt="Cook mode on an iPad: the ingredient list on the left, the current step in large type, the next step peeking in">
+         alt="Cook mode on an iPad: the ingredient list on the left, the current step with scaled inline ingredient chips in large type, and hands-free voice controls">
   </picture>
   <br><sub>Cook mode on an iPad in landscape.</sub>
+</p>
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/globe-ipad-dark.webp">
+    <img src="docs/images/globe-ipad-light.webp" width="820"
+         alt="3D World Globe view on an iPad: rotate and zoom an offline Natural Earth globe to browse recipes by region and cuisine">
+  </picture>
+  <br><sub>Interactive 3D World Globe view for browsing cuisines by region.</sub>
 </p>
 
 <table>
