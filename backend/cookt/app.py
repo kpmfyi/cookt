@@ -291,6 +291,47 @@ def semantic(q: str, limit: int = 40) -> dict[str, Any]:
     return {"results": search.semantic(conn(), q, limit=limit)}
 
 
+# --- hands-free local voice (optional) --------------------------------------------------
+
+
+class SpeakBody(BaseModel):
+    text: str = Field(min_length=1, max_length=2000)
+
+
+@app.get("/api/voice/status")
+def voice_status() -> dict[str, Any]:
+    configured = bool(settings.tts_base_url and settings.tts_model)
+    return {
+        "local_tts": configured,
+        "tts_model": settings.tts_model if configured else None,
+        "tts_voice": settings.tts_voice if configured else None,
+    }
+
+
+@app.post("/api/voice/speak")
+def voice_speak(body: SpeakBody) -> Response:
+    if not (settings.tts_base_url and settings.tts_model):
+        raise HTTPException(503, "local voice model not configured")
+    import httpx
+
+    try:
+        resp = httpx.post(
+            f"{settings.tts_base_url}/audio/speech",
+            json={
+                "model": settings.tts_model,
+                "input": body.text.strip(),
+                "voice": settings.tts_voice,
+                "response_format": "mp3",
+            },
+            timeout=30.0,
+        )
+        resp.raise_for_status()
+    except Exception as exc:
+        raise HTTPException(503, f"local voice server unavailable: {exc}") from exc
+    content_type = resp.headers.get("content-type", "audio/mpeg").split(";")[0].strip()
+    return Response(content=resp.content, media_type=content_type or "audio/mpeg")
+
+
 # --- feature routers ---------------------------------------------------------------------
 
 from .api import intelligence as _intelligence  # noqa: E402

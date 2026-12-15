@@ -3,16 +3,20 @@ import { createStore, readLocal, useStore, writeLocal } from "./store";
 import type { UnitMode } from "./units";
 
 export type Theme = "system" | "light" | "dark";
+export type VoiceMode = "browser" | "local";
 
 export const personStore = createStore<string>(readLocal("cookt:person", ""));
 export const themeStore = createStore<Theme>(readLocal("cookt:theme", "system"));
 export const unitStore = createStore<UnitMode>(readLocal("cookt:units", "original"));
 /** Show the "-free" diet marks (gluten-free, dairy-free) on dishes. Off by default: they are absences, not features. */
 export const restrictionStore = createStore<boolean>(readLocal("cookt:restrictions", false));
+/** Hands-free voice engine: browser built-in by default; opt-in local neural TTS when configured. */
+export const voiceModeStore = createStore<VoiceMode>(readLocal("cookt:voice", "browser"));
 
 personStore.subscribe(() => writeLocal("cookt:person", personStore.get()));
 unitStore.subscribe(() => writeLocal("cookt:units", unitStore.get()));
 restrictionStore.subscribe(() => writeLocal("cookt:restrictions", restrictionStore.get()));
+voiceModeStore.subscribe(() => writeLocal("cookt:voice", voiceModeStore.get()));
 themeStore.subscribe(() => {
   const theme = themeStore.get();
   writeLocal("cookt:theme", theme);
@@ -31,3 +35,4 @@ export const usePerson = () => useStore(personStore);
 export const useTheme = () => useStore(themeStore);
 export const useUnits = () => useStore(unitStore);
 export const useRestrictions = () => useStore(restrictionStore);
+export const useVoiceMode = () => useStore(voiceModeStore);

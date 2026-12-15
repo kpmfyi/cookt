@@ -11,7 +11,7 @@ import { findRecipe, useCatalog } from "../lib/catalog";
 import { durationSpans } from "../lib/durations";
 import { formatQuantity } from "../lib/fractions";
 import { canSpeak, getSpeechRecognition, parseVoiceCommand, playChime, speakText, stopSpeaking, type SpeechRecognitionLike } from "../lib/handsFree";
-import { useUnits } from "../lib/prefs";
+import { useUnits, useVoiceMode } from "../lib/prefs";
 import { clearProgress, loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
 import { matchStepIngredients } from "../lib/stepIngredients";
@@ -66,6 +66,7 @@ interface FlatStep { id: string; text: string; number: number; section?: string 
 
 function CookRail({ recipe }: { recipe: Recipe }) {
   const units = useUnits();
+  const voiceMode = useVoiceMode();
   const wake = useWakeLock();
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [miseOpen, setMiseOpen] = useState(false);
@@ -129,12 +130,12 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     (stepIdx: number) => {
       const s = steps[stepIdx];
       if (!s) {
-        speakText("All steps done.");
+        speakText("All steps done.", voiceMode);
         return;
       }
-      speakText(`Step ${s.number}. ${s.text}`);
+      speakText(`Step ${s.number}. ${s.text}`, voiceMode);
     },
-    [steps],
+    [steps, voiceMode],
   );
 
   // Hands-free voice recognition loop (on-device Web Speech API)
@@ -188,10 +189,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
         if (ings.length > 0) {
           const spoken = ings.map((ing) => displayLine(ing, factorRef.current, unitsRef.current)).join(". ");
           setVoiceNote(`Reading ${ings.length} ingredients`);
-          speakText(spoken);
+          speakText(spoken, voiceMode);
         } else {
           setVoiceNote("No specific ingredients in this step");
-          speakText("No specific ingredients mentioned in this step.");
+          speakText("No specific ingredients mentioned in this step.", voiceMode);
         }
       } else if (cmd.type === "timer") {
         const s = steps[cur];
@@ -206,10 +207,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
           });
           playChime("timer");
           setVoiceNote(`Started timer: ${span.text}`);
-          speakText(`Started timer for ${span.text}.`);
+          speakText(`Started timer for ${span.text}.`, voiceMode);
         } else {
           setVoiceNote("No timer found in this step");
-          speakText("No timer in this step.");
+          speakText("No timer in this step.", voiceMode);
         }
       } else if (cmd.type === "stop") {
         stopSpeaking();
@@ -239,7 +240,7 @@ function CookRail({ recipe }: { recipe: Recipe }) {
       active = false;
       try { rec.stop(); } catch { /* ignore */ }
     };
-  }, [handsFree, go, lastIndex, readCurrentStep, recipe.id, recipe.title, steps]);
+  }, [handsFree, go, lastIndex, readCurrentStep, recipe.id, recipe.title, steps, voiceMode]);
 
   // Arrow keys, Page Up/Down and Space work from a keyboard or a foot pedal.
   useEffect(() => {

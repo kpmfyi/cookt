@@ -52,11 +52,25 @@ export function playChime(kind: "step" | "timer" | "listen"): void {
 }
 
 export function canSpeak(): boolean {
-  return typeof window !== "undefined" && "speechSynthesis" in window;
+  return typeof window !== "undefined" && ("speechSynthesis" in window || typeof Audio !== "undefined");
 }
 
-export function speakText(text: string): void {
-  if (!canSpeak()) return;
+let activeAudio: HTMLAudioElement | null = null;
+let activeAudioUrl: string | null = null;
+
+function stopLocalAudio(): void {
+  if (activeAudio) {
+    activeAudio.pause();
+    activeAudio = null;
+  }
+  if (activeAudioUrl) {
+    URL.revokeObjectURL(activeAudioUrl);
+    activeAudioUrl = null;
+  }
+}
+
+function speakBrowser(text: string): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
   try {
     window.speechSynthesis.cancel();
     const utt = new SpeechSynthesisUtterance(text);
@@ -67,12 +81,45 @@ export function speakText(text: string): void {
   }
 }
 
+export function speakText(text: string, mode: "browser" | "local" = "browser"): void {
+  stopSpeaking();
+  if (mode === "local" && navigator.onLine) {
+    void fetch("/api/voice/speak", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error("local voice unavailable");
+        return res.blob();
+      })
+      .then((blob) => {
+        stopLocalAudio();
+        const url = URL.createObjectURL(blob);
+        const audio = new Audio(url);
+        activeAudio = audio;
+        activeAudioUrl = url;
+        audio.onended = () => stopLocalAudio();
+        audio.onerror = () => {
+          stopLocalAudio();
+          speakBrowser(text);
+        };
+        return audio.play();
+      })
+      .catch(() => speakBrowser(text));
+    return;
+  }
+  speakBrowser(text);
+}
+
 export function stopSpeaking(): void {
-  if (!canSpeak()) return;
-  try {
-    window.speechSynthesis.cancel();
-  } catch {
-    // Ignore
+  stopLocalAudio();
+  if (typeof window !== "undefined" && "speechSynthesis" in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // Ignore
+    }
   }
 }
 

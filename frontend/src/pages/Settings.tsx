@@ -6,7 +6,8 @@ import { Ticket } from "../components/Ticket";
 import { useCatalog } from "../lib/catalog";
 import { isIOS, isStandalone, persistStorage, photoUrls, savePhotos, storageUsage } from "../lib/device";
 import { disablePush, enablePush, testPush, usePushState } from "../lib/push";
-import { restrictionStore, themeStore, type Theme, useRestrictions, useTheme } from "../lib/prefs";
+import { speakText } from "../lib/handsFree";
+import { restrictionStore, themeStore, type Theme, useRestrictions, useTheme, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
 import { linkProps } from "../lib/router";
 import styles from "./Settings.module.css";
 
@@ -16,10 +17,13 @@ const SECURE_URL: string = import.meta.env.VITE_SECURE_URL ?? "";
 export function Settings() {
   const theme = useTheme();
   const restrictions = useRestrictions();
+  const voiceMode = useVoiceMode();
   const { catalog } = useCatalog();
   const [status, setStatus] = useState<{ total: number; done: Record<string, number> } | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<{ local_tts: boolean; tts_model: string | null } | null>(null);
   useEffect(() => {
     api<{ total: number; done: Record<string, number> }>("/api/enrichment/status").then(setStatus).catch(() => undefined);
+    api<{ local_tts: boolean; tts_model: string | null }>("/api/voice/status").then(setVoiceStatus).catch(() => undefined);
   }, []);
   return (
     <div className={styles.page}>
@@ -62,6 +66,36 @@ export function Settings() {
           <input type="checkbox" checked={restrictions} onChange={(e) => restrictionStore.set(e.target.checked)} />
           Show gluten-free and dairy-free on dishes
         </label>
+        <div className={styles.item} style={{ marginTop: 14 }}>
+          <b>Hands-free cook mode voice</b>
+          <div className={styles.row} style={{ marginTop: 8 }}>
+            <div className={styles.segmented} role="group" aria-label="Voice engine">
+              {(["browser", "local"] as VoiceMode[]).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={voiceMode === value}
+                  disabled={value === "local" && !voiceStatus?.local_tts}
+                  onClick={() => voiceModeStore.set(value)}
+                >
+                  {value === "browser" ? "Browser voice" : "Local neural voice"}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() => speakText("Step 1. Heat the oil over medium heat until shimmering.", voiceStatus?.local_tts ? voiceMode : "browser")}
+            >
+              Test voice
+            </button>
+          </div>
+          <p className={styles.muted} style={{ marginTop: 6 }}>
+            {voiceStatus?.local_tts
+              ? `Local model ready: ${voiceStatus.tts_model}. Falls back to the browser voice automatically when offline.`
+              : "Uses the browser's built-in voice by default. Set TTS_BASE_URL and COOKT_TTS_MODEL on your server to unlock a local neural voice model."}
+          </p>
+        </div>
         {!window.isSecureContext && (
           <p className={styles.muted}>
             <b>Offline needs the secure address.</b> Browsers only allow offline storage over HTTPS. Open{" "}

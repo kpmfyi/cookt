@@ -45,6 +45,11 @@ class Settings:
     )
     embedding_model: str = os.getenv("EMBEDDING_MODEL", "qwen3-embedding-0.6b")
     whisper_base_url: str = os.getenv("WHISPER_BASE_URL", "http://127.0.0.1:8000/v1").rstrip("/")
+    # Optional local neural TTS (OpenAI-compatible /audio/speech). Unset by default so the app
+    # uses the browser's built-in voice unless the host configures a local speech model.
+    tts_base_url: str = os.getenv("TTS_BASE_URL", "").rstrip("/")
+    tts_model: str = os.getenv("COOKT_TTS_MODEL", "")
+    tts_voice: str = os.getenv("COOKT_TTS_VOICE", "alloy")
 
     # URL fetching (ported from recipe-table url_safety).
     fetch_user_agent: str = os.getenv(
