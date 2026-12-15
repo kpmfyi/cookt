@@ -7,11 +7,25 @@ import { StepStrip } from "../components/StepStrip";
 import { StepText } from "../components/StepText";
 import { Ticket } from "../components/Ticket";
 import { TimerStrip } from "../components/TimerStrip";
+import { api } from "../lib/api";
 import { findRecipe, useCatalog } from "../lib/catalog";
 import { durationSpans } from "../lib/durations";
 import { formatQuantity } from "../lib/fractions";
-import { canSpeak, getSpeechRecognition, parseVoiceCommand, playChime, speakText, stopSpeaking, type SpeechRecognitionLike } from "../lib/handsFree";
-import { useUnits, useVoiceMode } from "../lib/prefs";
+import {
+  askCookAssistant,
+  canSpeak,
+  getSpeechRecognition,
+  isSpeaking,
+  parseVoiceCommand,
+  playChime,
+  prefetchSpeech,
+  speakText,
+  stopSpeaking,
+  type CookAskTurn,
+  type SpeechRecognitionLike,
+  type VoiceStatus,
+} from "../lib/handsFree";
+import { useCookAssistant, useUnits, useVoiceMode } from "../lib/prefs";
 import { clearProgress, loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
 import { matchStepIngredients } from "../lib/stepIngredients";
@@ -67,12 +81,23 @@ interface FlatStep { id: string; text: string; number: number; section?: string 
 function CookRail({ recipe }: { recipe: Recipe }) {
   const units = useUnits();
   const voiceMode = useVoiceMode();
+  const cookAssistantPref = useCookAssistant();
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   const wake = useWakeLock();
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [miseOpen, setMiseOpen] = useState(false);
   const [cookedOpen, setCookedOpen] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [voiceNote, setVoiceNote] = useState("");
+  const askHistoryRef = useRef<CookAskTurn[]>([]);
+  const askingRef = useRef(false);
+
+  useEffect(() => {
+    api<VoiceStatus>("/api/voice/status").then(setVoiceStatus).catch(() => undefined);
+  }, []);
+
+  const activeVoiceMode = voiceStatus?.local_tts ? voiceMode : "browser";
+  const assistantEnabled = Boolean(voiceStatus?.cook_assistant && cookAssistantPref);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -130,13 +155,23 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     (stepIdx: number) => {
       const s = steps[stepIdx];
       if (!s) {
-        speakText("All steps done.", voiceMode);
+        speakText("All steps done.", activeVoiceMode);
         return;
       }
-      speakText(`Step ${s.number}. ${s.text}`, voiceMode);
+      speakText(`Step ${s.number}. ${s.text}`, activeVoiceMode);
     },
-    [steps, voiceMode],
+    [steps, activeVoiceMode],
   );
+
+  // Prefetch the current and next step's local neural audio while Hands-Free is active
+  // so saying "next" or "read" plays with zero wait.
+  useEffect(() => {
+    if (!handsFree || activeVoiceMode !== "local") return;
+    const curStep = steps[index];
+    if (curStep) prefetchSpeech(`Step ${curStep.number}. ${curStep.text}`, "local");
+    const nextStep = steps[index + 1];
+    if (nextStep) prefetchSpeech(`Step ${nextStep.number}. ${nextStep.text}`, "local");
+  }, [handsFree, activeVoiceMode, index, steps]);
 
   // Hands-free voice recognition loop (on-device Web Speech API)
   const indexRef = useRef(index);
@@ -165,36 +200,41 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     rec.onresult = (event) => {
       const last = event.results[event.results.length - 1];
       if (!last?.isFinal) return;
-      const transcript = last[0]?.transcript ?? "";
-      const cmd = parseVoiceCommand(transcript);
-      if (!cmd) return;
+      const transcript = (last[0]?.transcript ?? "").trim();
+      if (!transcript) return;
+      // Ignore our own TTS output bleeding back into the microphone.
+      if (isSpeaking()) {
+        const stopCmd = parseVoiceCommand(transcript, { hasAssistant: assistantEnabled });
+        if (stopCmd?.type !== "stop") return;
+      }
+      const cmd = parseVoiceCommand(transcript, { hasAssistant: assistantEnabled });
       const cur = indexRef.current;
-      if (cmd.type === "next") {
+      if (cmd?.type === "next") {
         const nextIdx = Math.min(lastIndex, cur + 1);
         go(nextIdx);
         playChime("step");
         setVoiceNote("Next step");
         readCurrentStep(nextIdx);
-      } else if (cmd.type === "prev") {
+      } else if (cmd?.type === "prev") {
         const prevIdx = Math.max(0, cur - 1);
         go(prevIdx);
         playChime("step");
         setVoiceNote("Previous step");
         readCurrentStep(prevIdx);
-      } else if (cmd.type === "read") {
+      } else if (cmd?.type === "read") {
         setVoiceNote("Reading step");
         readCurrentStep(cur);
-      } else if (cmd.type === "ingredients") {
+      } else if (cmd?.type === "ingredients") {
         const ings = stepIngsRef.current[cur] ?? [];
         if (ings.length > 0) {
           const spoken = ings.map((ing) => displayLine(ing, factorRef.current, unitsRef.current)).join(". ");
           setVoiceNote(`Reading ${ings.length} ingredients`);
-          speakText(spoken, voiceMode);
+          speakText(spoken, activeVoiceMode);
         } else {
           setVoiceNote("No specific ingredients in this step");
-          speakText("No specific ingredients mentioned in this step.", voiceMode);
+          speakText("No specific ingredients mentioned in this step.", activeVoiceMode);
         }
-      } else if (cmd.type === "timer") {
+      } else if (cmd?.type === "timer") {
         const s = steps[cur];
         const span = s ? durationSpans(s.text)[0] : null;
         if (span) {
@@ -207,15 +247,42 @@ function CookRail({ recipe }: { recipe: Recipe }) {
           });
           playChime("timer");
           setVoiceNote(`Started timer: ${span.text}`);
-          speakText(`Started timer for ${span.text}.`, voiceMode);
+          speakText(`Started timer for ${span.text}.`, activeVoiceMode);
         } else {
           setVoiceNote("No timer found in this step");
-          speakText("No timer in this step.", voiceMode);
+          speakText("No timer in this step.", activeVoiceMode);
         }
-      } else if (cmd.type === "stop") {
+      } else if (cmd?.type === "stop") {
         stopSpeaking();
         setHandsFree(false);
         setVoiceNote("");
+      } else if (assistantEnabled && !askingRef.current && transcript.split(/\s+/).length >= 2) {
+        askingRef.current = true;
+        setVoiceNote(`“${transcript}” · thinking…`);
+        void askCookAssistant({
+          recipeKey: recipe.slug,
+          question: transcript,
+          stepIndex: cur,
+          scale: factorRef.current,
+          history: askHistoryRef.current,
+        })
+          .then((answer) => {
+            if (!active) return;
+            askHistoryRef.current = [
+              ...askHistoryRef.current.slice(-4),
+              { role: "user", content: transcript },
+              { role: "assistant", content: answer },
+            ];
+            setVoiceNote(answer);
+            speakText(answer, activeVoiceMode);
+          })
+          .catch(() => {
+            if (!active) return;
+            setVoiceNote("Assistant couldn't answer right now.");
+          })
+          .finally(() => {
+            askingRef.current = false;
+          });
       }
     };
 
@@ -233,14 +300,18 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     };
 
     playChime("listen");
-    setVoiceNote("Listening · say “next”, “back”, “read”, “ingredients”, or “start timer”");
+    setVoiceNote(
+      assistantEnabled
+        ? "Listening · say “next”, “back”, “read”, “start timer”, or ask anything about the recipe"
+        : "Listening · say “next”, “back”, “read”, “ingredients”, or “start timer”",
+    );
     try { rec.start(); } catch { /* ignore */ }
 
     return () => {
       active = false;
       try { rec.stop(); } catch { /* ignore */ }
     };
-  }, [handsFree, go, lastIndex, readCurrentStep, recipe.id, recipe.title, steps, voiceMode]);
+  }, [handsFree, go, lastIndex, readCurrentStep, recipe.id, recipe.slug, recipe.title, steps, activeVoiceMode, assistantEnabled]);
 
   // Arrow keys, Page Up/Down and Space work from a keyboard or a foot pedal.
   useEffect(() => {

@@ -27,6 +27,8 @@ services:
       COOKT_TTS_MODEL: ${COOKT_TTS_MODEL:-}
       COOKT_TTS_VOICE: ${COOKT_TTS_VOICE:-alloy}
       COOKT_TTS_INSTRUCT: ${COOKT_TTS_INSTRUCT:-}
+      COOKT_COOK_ASSISTANT_BASE_URL: ${COOKT_COOK_ASSISTANT_BASE_URL:-}
+      COOKT_COOK_ASSISTANT_MODEL: ${COOKT_COOK_ASSISTANT_MODEL:-}
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8088/api/health"]
       interval: 30s

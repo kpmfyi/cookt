@@ -6,8 +6,8 @@ import { Ticket } from "../components/Ticket";
 import { useCatalog } from "../lib/catalog";
 import { isIOS, isStandalone, persistStorage, photoUrls, savePhotos, storageUsage } from "../lib/device";
 import { disablePush, enablePush, testPush, usePushState } from "../lib/push";
-import { speakText } from "../lib/handsFree";
-import { restrictionStore, themeStore, type Theme, useRestrictions, useTheme, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
+import { speakText, type VoiceStatus } from "../lib/handsFree";
+import { cookAssistantStore, restrictionStore, themeStore, type Theme, useCookAssistant, useRestrictions, useTheme, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
 import { linkProps } from "../lib/router";
 import styles from "./Settings.module.css";
 
@@ -18,12 +18,13 @@ export function Settings() {
   const theme = useTheme();
   const restrictions = useRestrictions();
   const voiceMode = useVoiceMode();
+  const cookAssistant = useCookAssistant();
   const { catalog } = useCatalog();
   const [status, setStatus] = useState<{ total: number; done: Record<string, number> } | null>(null);
-  const [voiceStatus, setVoiceStatus] = useState<{ local_tts: boolean; tts_model: string | null } | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   useEffect(() => {
     api<{ total: number; done: Record<string, number> }>("/api/enrichment/status").then(setStatus).catch(() => undefined);
-    api<{ local_tts: boolean; tts_model: string | null }>("/api/voice/status").then(setVoiceStatus).catch(() => undefined);
+    api<VoiceStatus>("/api/voice/status").then(setVoiceStatus).catch(() => undefined);
   }, []);
   return (
     <div className={styles.page}>
@@ -94,6 +95,20 @@ export function Settings() {
             {voiceStatus?.local_tts
               ? `Local model ready: ${voiceStatus.tts_model}. Falls back to the browser voice automatically when offline.`
               : "Uses the browser's built-in voice by default. Set TTS_BASE_URL and COOKT_TTS_MODEL on your server to unlock a local neural voice model."}
+          </p>
+          <label className={styles.toggle} style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={Boolean(voiceStatus?.cook_assistant && cookAssistant)}
+              disabled={!voiceStatus?.cook_assistant}
+              onChange={(e) => cookAssistantStore.set(e.target.checked)}
+            />
+            Ask recipe questions hands-free
+          </label>
+          <p className={styles.muted} style={{ marginTop: 4 }}>
+            {voiceStatus?.cook_assistant
+              ? `Cook Assistant ready (${voiceStatus.cook_assistant_model}). Knows the full recipe and your current step so you can ask substitutions, quantities, or timing aloud.`
+              : "Set COOKT_COOK_ASSISTANT_MODEL on your server to enable recipe-aware hands-free Q&A."}
           </p>
         </div>
         {!window.isSecureContext && (
