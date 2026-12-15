@@ -9,7 +9,12 @@ import { TimerStrip } from "./TimerStrip";
 export interface NavItem { to: string; label: string; icon: string; badge?: number }
 
 export function Shell({ path, nav, children }: { path: string; nav: NavItem[]; children: ReactNode }) {
-  const current = (to: string) => (to === "/" ? path === "/" || path.startsWith("/r/") : path.startsWith(to));
+  const current = (to: string) =>
+    to === "/"
+      ? path === "/" || path.startsWith("/r/")
+      : to === "/settings"
+        ? path.startsWith("/settings") || path.startsWith("/more")
+        : path.startsWith(to);
   // Phone: a recipe replaces the bottom bar with its own Cook bar (back is the way out).
   const docked = /^\/r\/[^/]+\/?$/.test(path);
   return (

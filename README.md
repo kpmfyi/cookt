@@ -32,10 +32,14 @@ of a photo, tagging, and suggesting copy edits. Nothing is sent to a cloud AI se
 - **Recipe and cook mode.** Scale servings, convert units, open several recipes at once in tabs,
   flag recipes **Cooked it** in one tap, or archive ones that didn't work out (with instant undo).
   Cook mode shows one step at a time in large type with **In this step** scaled ingredient chips
-  synced to the mise list, advances by swipe, tap, arrow keys, foot pedal, or optional on-device
-  **Hands-free** voice commands and step read-aloud. It keeps the screen awake, runs several timers
-  at once, and remembers where you left off. "For next time" notes appear the next time you cook
-  the dish. Smooth native View Transitions carry you between screens.
+  (automatically respecting partial/divided step quantities) synced to the mise list, advances by
+  swipe, tap, arrow keys, foot pedal, or on-device **Hands-free** voice commands and step
+  read-aloud — available on both the full Recipe view and Cook mode. Uses the browser's built-in
+  voice by default, with an optional Settings toggle for a local neural TTS model (plus per-device
+  voice picker) and an optional recipe-aware local LLM **Cook Assistant** for spoken Q&A. It keeps
+  the screen awake, runs several timers at once, and remembers where you left off. "For next time"
+  notes appear the next time you cook the dish. Smooth native View Transitions carry you between
+  screens.
 - **Timer alerts on a locked device.** The server sends running timers as Web Push messages when
   they end, so the alert still arrives when an iPad is locked or the app is in the background.
 - **Import.** URLs (schema.org JSON-LD and microdata, with a model fallback), pasted text, Paprika
@@ -166,6 +170,8 @@ The ones you are most likely to change:
 | `COOKT_TEXT_MODEL` / `COOKT_VISION_MODEL` / `COOKT_COPYEDIT_MODEL` | see `config.py` | Model names on that server |
 | `EMBEDDING_BASE_URL` / `EMBEDDING_MODEL` | `http://127.0.0.1:8111/v1` / `qwen3-embedding-0.6b` | Embedding server |
 | `WHISPER_BASE_URL` / `WHISPER_MODEL` | `http://127.0.0.1:8000/v1` / `Systran/faster-whisper-small` | Optional transcription for social videos |
+| `TTS_BASE_URL` / `COOKT_TTS_MODEL` / `COOKT_TTS_VOICE` | *(unset)* / *(unset)* / `alloy` | Optional local neural TTS (`/audio/speech`) for Hands-free mode; browser voice is used when unset |
+| `COOKT_COOK_ASSISTANT_MODEL` / `COOKT_COOK_ASSISTANT_BASE_URL` | *(unset)* / `LLAMA_BASE_URL` | Optional fast local LLM for recipe-aware Hands-free Q&A (`/api/voice/ask`) |
 | `COOKT_RUN_WORKER` | `1` | Run the import/enrichment job worker in the server process |
 
 The frontend reads one optional build-time variable, `VITE_SECURE_URL`. It is the HTTPS address the

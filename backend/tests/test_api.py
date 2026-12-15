@@ -380,7 +380,7 @@ def test_inbox_live_duplicate_detection(client):
         "method": "json-ld",
         "source_site": "example.com",
     }
-    # Queue an inbox item with a different title but high ingredient overlap with Weeknight Chili (r1)
+    # Queue an inbox item with a different title but high ingredient overlap with Chili (r1)
     same_ings_draft = {
         "document": {
             **DOC,
@@ -389,8 +389,12 @@ def test_inbox_live_duplicate_detection(client):
         "method": "json-ld",
         "source_site": "example.com",
     }
-    imports.create(conn, "url", {"url": "https://example.com/1"}, status="ready", draft=variant_draft)
-    imports.create(conn, "url", {"url": "https://example.com/2"}, status="ready", draft=same_ings_draft)
+    imports.create(
+        conn, "url", {"url": "https://example.com/1"}, status="ready", draft=variant_draft
+    )
+    imports.create(
+        conn, "url", {"url": "https://example.com/2"}, status="ready", draft=same_ings_draft
+    )
     conn.close()
 
     items = client.get("/api/inbox").json()["items"]
@@ -399,3 +403,36 @@ def test_inbox_live_duplicate_detection(client):
     assert "title" in by_title["Brown Butter Banana Bread"]["duplicates"][0]["reason"]
     assert by_title["Hearty Texas Beef Stew"]["duplicates"][0]["recipe_id"] == "r1"
     assert "same ingredients" in by_title["Hearty Texas Beef Stew"]["duplicates"][0]["reason"]
+
+
+def test_voice_status_and_helpers(client):
+    from cookt.api.voice import (
+        available_tts_voices,
+        clean_spoken_answer,
+        format_recipe_for_assistant,
+    )
+
+    status = client.get("/api/voice/status").json()
+    assert status["local_tts"] is False
+    assert status["tts_voices"] == []
+    assert status["cook_assistant"] is False
+    assert client.post("/api/voice/speak", json={"text": "Hello"}).status_code == 503
+    assert (
+        client.post(
+            "/api/voice/ask",
+            json={"recipe_key": "weeknight-chili", "question": "How long to simmer?"},
+        ).status_code
+        == 503
+    )
+
+    assert "af_heart" in available_tts_voices("mlx-community/Kokoro-82M-bf16", "af_heart")
+    assert "Ryan" in available_tts_voices("Qwen3-TTS-0.6B-CustomVoice-6bit", "Ryan")
+    assert clean_spoken_answer("<think>hmm</think> **Heat** to `350°F`.") == "Heat to 350°F."
+
+    ctx = format_recipe_for_assistant(
+        {"title": "Weeknight Chili", "servings": 4, "document": DOC},
+        step_index=0,
+        scale=2.0,
+    )
+    assert "Servings: 8 (scaled 2x from 4)" in ctx
+    assert "Step 1 [CURRENT STEP]:" in ctx

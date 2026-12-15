@@ -194,6 +194,8 @@ describe("handsFree & tasteMap", () => {
     expect(parseVoiceCommand("go back")).toEqual({ type: "prev" });
     expect(parseVoiceCommand("start timer")).toEqual({ type: "timer" });
     expect(parseVoiceCommand("what do I need")).toEqual({ type: "ingredients" });
+    expect(parseVoiceCommand("what do I need", { hasAssistant: true })).toBeNull();
+    expect(parseVoiceCommand("next step", { hasAssistant: true })).toEqual({ type: "next" });
     expect(parseVoiceCommand("repeat")).toEqual({ type: "read" });
     expect(parseVoiceCommand("stop listening")).toEqual({ type: "stop" });
   });
