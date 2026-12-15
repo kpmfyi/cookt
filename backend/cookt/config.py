@@ -50,6 +50,7 @@ class Settings:
     tts_base_url: str = os.getenv("TTS_BASE_URL", "").rstrip("/")
     tts_model: str = os.getenv("COOKT_TTS_MODEL", "")
     tts_voice: str = os.getenv("COOKT_TTS_VOICE", "alloy")
+    tts_instruct: str = os.getenv("COOKT_TTS_INSTRUCT", "")
 
     # URL fetching (ported from recipe-table url_safety).
     fetch_user_agent: str = os.getenv(

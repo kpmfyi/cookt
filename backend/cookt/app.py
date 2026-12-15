@@ -314,16 +314,19 @@ def voice_speak(body: SpeakBody) -> Response:
         raise HTTPException(503, "local voice model not configured")
     import httpx
 
+    payload: dict[str, Any] = {
+        "model": settings.tts_model,
+        "input": body.text.strip(),
+        "voice": settings.tts_voice,
+        "response_format": "mp3",
+    }
+    if settings.tts_instruct:
+        payload["instruct"] = settings.tts_instruct
     try:
         resp = httpx.post(
             f"{settings.tts_base_url}/audio/speech",
-            json={
-                "model": settings.tts_model,
-                "input": body.text.strip(),
-                "voice": settings.tts_voice,
-                "response_format": "mp3",
-            },
-            timeout=30.0,
+            json=payload,
+            timeout=45.0,
         )
         resp.raise_for_status()
     except Exception as exc:
