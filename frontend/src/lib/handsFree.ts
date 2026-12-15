@@ -83,8 +83,10 @@ function cachePut(key: string, blob: Blob): void {
   }
 }
 
-function fetchLocalSpeech(text: string): Promise<Blob> {
-  const key = text.trim();
+function fetchLocalSpeech(text: string, voice?: string): Promise<Blob> {
+  const clean = text.trim();
+  const v = voice?.trim() || "";
+  const key = `${v}::${clean}`;
   const hit = audioCache.get(key);
   if (hit) return Promise.resolve(hit);
   const existing = inflightSpeech.get(key);
@@ -92,7 +94,7 @@ function fetchLocalSpeech(text: string): Promise<Blob> {
   const req = fetch("/api/voice/speak", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text: key }),
+    body: JSON.stringify(v ? { text: clean, voice: v } : { text: clean }),
   })
     .then((res) => {
       if (!res.ok) throw new Error("local voice unavailable");
@@ -109,11 +111,12 @@ function fetchLocalSpeech(text: string): Promise<Blob> {
   return req;
 }
 
-export function prefetchSpeech(text: string, mode: "browser" | "local" = "browser"): void {
+export function prefetchSpeech(text: string, mode: "browser" | "local" = "browser", voice?: string): void {
   if (mode !== "local" || !navigator.onLine) return;
-  const key = text.trim();
-  if (!key || audioCache.has(key) || inflightSpeech.has(key)) return;
-  void fetchLocalSpeech(key).catch(() => undefined);
+  const clean = text.trim();
+  const key = `${voice?.trim() || ""}::${clean}`;
+  if (!clean || audioCache.has(key) || inflightSpeech.has(key)) return;
+  void fetchLocalSpeech(clean, voice).catch(() => undefined);
 }
 
 export function isSpeaking(): boolean {
@@ -158,12 +161,12 @@ function speakBrowser(text: string): void {
   }
 }
 
-export function speakText(text: string, mode: "browser" | "local" = "browser"): void {
+export function speakText(text: string, mode: "browser" | "local" = "browser", voice?: string): void {
   const seq = ++speechSeq;
   stopSpeaking();
   if (mode === "local" && navigator.onLine) {
     speakingNow = true;
-    void fetchLocalSpeech(text)
+    void fetchLocalSpeech(text, voice)
       .then((blob) => {
         if (seq !== speechSeq) return;
         stopLocalAudio();
@@ -208,6 +211,7 @@ export interface VoiceStatus {
   local_tts: boolean;
   tts_model: string | null;
   tts_voice: string | null;
+  tts_voices?: string[];
   cook_assistant: boolean;
   cook_assistant_model: string | null;
 }

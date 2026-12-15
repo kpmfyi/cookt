@@ -14,7 +14,7 @@ import {
   type SpeechRecognitionLike,
   type VoiceStatus,
 } from "./handsFree";
-import { useCookAssistant, useUnits, useVoiceMode } from "./prefs";
+import { useCookAssistant, useTtsVoice, useUnits, useVoiceMode } from "./prefs";
 import { matchStepIngredients } from "./stepIngredients";
 import { startTimer } from "./timers";
 import type { Recipe } from "./types";
@@ -48,6 +48,7 @@ export function useHandsFree({
 }: UseHandsFreeOptions) {
   const units = useUnits();
   const voiceMode = useVoiceMode();
+  const ttsVoice = useTtsVoice();
   const cookAssistantPref = useCookAssistant();
   const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   const [handsFree, setHandsFree] = useState(false);
@@ -62,28 +63,29 @@ export function useHandsFree({
   useEffect(() => () => stopSpeaking(), []);
 
   const activeVoiceMode = voiceStatus?.local_tts ? voiceMode : "browser";
+  const activeTtsVoice = ttsVoice || voiceStatus?.tts_voice || undefined;
   const assistantEnabled = Boolean(voiceStatus?.cook_assistant && cookAssistantPref);
 
   const readStep = useCallback(
     (idx: number) => {
       const s = steps[idx];
       if (!s) {
-        speakText("All steps done.", activeVoiceMode);
+        speakText("All steps done.", activeVoiceMode, activeTtsVoice);
         return;
       }
-      speakText(`Step ${s.number}. ${s.text}`, activeVoiceMode);
+      speakText(`Step ${s.number}. ${s.text}`, activeVoiceMode, activeTtsVoice);
     },
-    [steps, activeVoiceMode],
+    [steps, activeVoiceMode, activeTtsVoice],
   );
 
   // Prefetch current and next step audio while Hands-Free is active so step advances are instant.
   useEffect(() => {
     if (!handsFree || activeVoiceMode !== "local") return;
     const curStep = steps[stepIndex];
-    if (curStep) prefetchSpeech(`Step ${curStep.number}. ${curStep.text}`, "local");
+    if (curStep) prefetchSpeech(`Step ${curStep.number}. ${curStep.text}`, "local", activeTtsVoice);
     const nextStep = steps[stepIndex + 1];
-    if (nextStep) prefetchSpeech(`Step ${nextStep.number}. ${nextStep.text}`, "local");
-  }, [handsFree, activeVoiceMode, stepIndex, steps]);
+    if (nextStep) prefetchSpeech(`Step ${nextStep.number}. ${nextStep.text}`, "local", activeTtsVoice);
+  }, [handsFree, activeVoiceMode, activeTtsVoice, stepIndex, steps]);
 
   const indexRef = useRef(stepIndex);
   indexRef.current = stepIndex;
@@ -140,10 +142,10 @@ export function useHandsFree({
         if (ings.length > 0) {
           const spoken = ings.map((ing) => displayLine(ing, factorRef.current, unitsRef.current)).join(". ");
           setVoiceNote(`Reading ${ings.length} ingredients`);
-          speakText(spoken, activeVoiceMode);
+          speakText(spoken, activeVoiceMode, activeTtsVoice);
         } else {
           setVoiceNote("No specific ingredients in this step");
-          speakText("No specific ingredients mentioned in this step.", activeVoiceMode);
+          speakText("No specific ingredients mentioned in this step.", activeVoiceMode, activeTtsVoice);
         }
       } else if (cmd?.type === "timer") {
         const s = steps[cur];
@@ -158,10 +160,10 @@ export function useHandsFree({
           });
           playChime("timer");
           setVoiceNote(`Started timer: ${span.text}`);
-          speakText(`Started timer for ${span.text}.`, activeVoiceMode);
+          speakText(`Started timer for ${span.text}.`, activeVoiceMode, activeTtsVoice);
         } else {
           setVoiceNote("No timer found in this step");
-          speakText("No timer in this step.", activeVoiceMode);
+          speakText("No timer in this step.", activeVoiceMode, activeTtsVoice);
         }
       } else if (cmd?.type === "stop") {
         stopSpeaking();
@@ -186,7 +188,7 @@ export function useHandsFree({
               { role: "assistant", content: answer },
             ];
             setVoiceNote(answer);
-            speakText(answer, activeVoiceMode);
+            speakText(answer, activeVoiceMode, activeTtsVoice);
           })
           .catch(() => {
             if (!active) return;
@@ -234,6 +236,7 @@ export function useHandsFree({
     steps,
     timerMode,
     activeVoiceMode,
+    activeTtsVoice,
     assistantEnabled,
   ]);
 
@@ -257,6 +260,7 @@ export function useHandsFree({
     handsFree,
     voiceNote,
     activeVoiceMode,
+    activeTtsVoice,
     assistantEnabled,
     readStep,
     toggleHandsFree,

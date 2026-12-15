@@ -296,6 +296,33 @@ def semantic(q: str, limit: int = 40) -> dict[str, Any]:
 
 class SpeakBody(BaseModel):
     text: str = Field(min_length=1, max_length=2000)
+    voice: str | None = Field(default=None, max_length=64)
+
+
+def _available_tts_voices(model: str, default_voice: str) -> list[str]:
+    m = model.lower()
+    if "kokoro" in m:
+        voices = [
+            "af_heart",
+            "af_bella",
+            "af_sky",
+            "af_nova",
+            "af_sarah",
+            "am_michael",
+            "am_fenrir",
+            "am_adam",
+            "bf_emma",
+            "bm_george",
+        ]
+    elif "customvoice" in m:
+        voices = ["Ryan", "Aiden", "Serena"]
+    elif "pocket" in m:
+        voices = ["alba", "marius", "fantine", "cosette"]
+    else:
+        voices = [default_voice] if default_voice else []
+    if default_voice and default_voice not in voices:
+        voices.insert(0, default_voice)
+    return voices
 
 
 class CookAskTurn(BaseModel):
@@ -384,6 +411,7 @@ def voice_status() -> dict[str, Any]:
         "local_tts": tts_configured,
         "tts_model": settings.tts_model if tts_configured else None,
         "tts_voice": settings.tts_voice if tts_configured else None,
+        "tts_voices": _available_tts_voices(settings.tts_model, settings.tts_voice) if tts_configured else [],
         "cook_assistant": assistant_configured,
         "cook_assistant_model": settings.cook_assistant_model if assistant_configured else None,
     }
@@ -395,10 +423,11 @@ def voice_speak(body: SpeakBody) -> Response:
         raise HTTPException(503, "local voice model not configured")
     import httpx
 
+    chosen_voice = (body.voice or "").strip() or settings.tts_voice
     payload: dict[str, Any] = {
         "model": settings.tts_model,
         "input": body.text.strip(),
-        "voice": settings.tts_voice,
+        "voice": chosen_voice,
         "response_format": "mp3",
     }
     if settings.tts_instruct:

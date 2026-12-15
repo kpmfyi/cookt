@@ -7,7 +7,7 @@ import { useCatalog } from "../lib/catalog";
 import { isIOS, isStandalone, persistStorage, photoUrls, savePhotos, storageUsage } from "../lib/device";
 import { disablePush, enablePush, testPush, usePushState } from "../lib/push";
 import { speakText, type VoiceStatus } from "../lib/handsFree";
-import { cookAssistantStore, restrictionStore, themeStore, type Theme, useCookAssistant, useRestrictions, useTheme, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
+import { cookAssistantStore, restrictionStore, themeStore, ttsVoiceStore, type Theme, useCookAssistant, useRestrictions, useTheme, useTtsVoice, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
 import { linkProps } from "../lib/router";
 import styles from "./Settings.module.css";
 
@@ -18,6 +18,7 @@ export function Settings() {
   const theme = useTheme();
   const restrictions = useRestrictions();
   const voiceMode = useVoiceMode();
+  const ttsVoice = useTtsVoice();
   const cookAssistant = useCookAssistant();
   const { catalog } = useCatalog();
   const [status, setStatus] = useState<{ total: number; done: Record<string, number> } | null>(null);
@@ -86,11 +87,38 @@ export function Settings() {
             <button
               type="button"
               className={styles.button}
-              onClick={() => speakText("Step 1. Heat the oil over medium heat until shimmering.", voiceStatus?.local_tts ? voiceMode : "browser")}
+              onClick={() =>
+                speakText(
+                  "Step 1. Heat the oil over medium heat until shimmering.",
+                  voiceStatus?.local_tts ? voiceMode : "browser",
+                  ttsVoice || voiceStatus?.tts_voice || undefined,
+                )
+              }
             >
               Test voice
             </button>
           </div>
+          {voiceStatus?.local_tts && voiceMode === "local" && (voiceStatus.tts_voices?.length ?? 0) > 1 && (
+            <div className={styles.voicePills} role="group" aria-label="Local voice">
+              {voiceStatus.tts_voices!.map((voiceId) => {
+                const selected = (ttsVoice || voiceStatus.tts_voice) === voiceId;
+                return (
+                  <button
+                    key={voiceId}
+                    type="button"
+                    className={styles.voiceChip}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      ttsVoiceStore.set(voiceId);
+                      speakText("Step 1. Heat the oil over medium heat until shimmering.", "local", voiceId);
+                    }}
+                  >
+                    {formatVoiceLabel(voiceId)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <p className={styles.muted} style={{ marginTop: 6 }}>
             {voiceStatus?.local_tts
               ? `Local model ready: ${voiceStatus.tts_model}. Falls back to the browser voice automatically when offline.`
@@ -125,6 +153,13 @@ export function Settings() {
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+function formatVoiceLabel(id: string): string {
+  const m = id.match(/^([ab])([fm])_(.+)$/);
+  if (!m) return id.charAt(0).toUpperCase() + id.slice(1);
+  const name = m[3].charAt(0).toUpperCase() + m[3].slice(1);
+  return m[1] === "b" ? `${name} (UK)` : name;
+}
 
 function HomeScreen({ recipeCount, photos }: { recipeCount: number; photos: string[] }) {
   const standalone = isStandalone();
