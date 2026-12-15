@@ -23,21 +23,28 @@ of a photo, tagging, and suggesting copy edits. Nothing is sent to a cloud AI se
 ## What it does
 
 - **Library.** Fuzzy, typo-tolerant search that runs in the browser and works offline ("carnitsa"
-  finds carnitas), facets for course, cuisine, protein and diet, and favourites. When the server is
-  reachable, results from local-embedding semantic search are merged in, so related dishes also
-  show up.
-- **Recipe and cook mode.** Scale servings, convert units, open several recipes at once in tabs. Cook
-  mode shows one step at a time in large type and advances by swipe, tap, arrow keys or a foot pedal.
-  It keeps the screen awake, runs several timers at once, and remembers where you left off.
-  "For next time" notes appear the next time you cook the dish.
+  finds carnitas), facets for course, cuisine, protein and diet, a direct cuisine filter and sort,
+  favourites, and a **Cooked** filter for proven keepers. Switch between four views: a scannable
+  **List** with regional cuisine colour cues, a **Photo Grid**, an interactive **3D World Globe**
+  (offline Natural Earth coastlines, multi-region/fusion support), and a **Taste Map** clustering
+  recipes by shared ingredients and flavours. When the server is reachable, results from
+  local-embedding semantic search are merged in, so related dishes also show up.
+- **Recipe and cook mode.** Scale servings, convert units, open several recipes at once in tabs,
+  flag recipes **Cooked it** in one tap, or archive ones that didn't work out (with instant undo).
+  Cook mode shows one step at a time in large type with **In this step** scaled ingredient chips
+  synced to the mise list, advances by swipe, tap, arrow keys, foot pedal, or optional on-device
+  **Hands-free** voice commands and step read-aloud. It keeps the screen awake, runs several timers
+  at once, and remembers where you left off. "For next time" notes appear the next time you cook
+  the dish. Smooth native View Transitions carry you between screens.
 - **Timer alerts on a locked device.** The server sends running timers as Web Push messages when
   they end, so the alert still arrives when an iPad is locked or the app is in the background.
 - **Import.** URLs (schema.org JSON-LD and microdata, with a model fallback), pasted text, Paprika
   exports (`.html`, `.zip`, `.paprikarecipes`), cookbook EPUBs, photos of cookbook pages or
   handwritten cards (vision model; lines it is unsure of are flagged for you to confirm), and
   Instagram/TikTok/YouTube links (caption via `yt-dlp`, with an optional local Whisper transcript).
-  Imports go to an inbox with progress states, and one tap saves each result. The URL fetcher is
-  SSRF-safe.
+  Imports go to an **Add** triage queue ranked **Best fit** against your saved catalog (or newest
+  first), with at-a-glance ingredient previews, live duplicate detection against existing recipes,
+  one-tap **Keep** / **Discard**, and batch **Keep all clean**. The URL fetcher is SSRF-safe.
 - **Enrichment.** Automatic tags with the evidence behind them, a check that keeps meat or dairy
   recipes from being tagged vegetarian or vegan, per-serving nutrition from USDA FoodData Central
   (or the publisher's own figures), embeddings, and pairing suggestions. Every automatic change
