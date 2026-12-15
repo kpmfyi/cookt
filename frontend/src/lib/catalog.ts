@@ -12,6 +12,7 @@ export interface CatalogState {
 }
 
 export const catalogStore = createStore<CatalogState>({ status: "loading", catalog: null, byId: new Map() });
+export const archiveToastStore = createStore<{ id: string; title: string } | null>(null);
 let index: MiniSearch<SearchDoc> | null = null;
 
 interface SearchDoc {
@@ -97,6 +98,13 @@ export function patchRecipe(id: string, patch: Partial<Recipe>): void {
   const state = catalogStore.get();
   if (!state.catalog) return;
   const recipes = state.catalog.recipes.map((recipe) => (recipe.id === id ? { ...recipe, ...patch } : recipe));
+  setCatalog({ ...state.catalog, recipes });
+}
+
+export function removeRecipe(id: string): void {
+  const state = catalogStore.get();
+  if (!state.catalog) return;
+  const recipes = state.catalog.recipes.filter((recipe) => recipe.id !== id);
   setCatalog({ ...state.catalog, recipes });
 }
 

@@ -6,7 +6,8 @@ import { Ticket } from "../components/Ticket";
 import { useCatalog } from "../lib/catalog";
 import { isIOS, isStandalone, persistStorage, photoUrls, savePhotos, storageUsage } from "../lib/device";
 import { disablePush, enablePush, testPush, usePushState } from "../lib/push";
-import { restrictionStore, themeStore, type Theme, useRestrictions, useTheme } from "../lib/prefs";
+import { speakText, type VoiceStatus } from "../lib/handsFree";
+import { cookAssistantStore, restrictionStore, themeStore, ttsVoiceStore, type Theme, useCookAssistant, useRestrictions, useTheme, useTtsVoice, useVoiceMode, type VoiceMode, voiceModeStore } from "../lib/prefs";
 import { linkProps } from "../lib/router";
 import styles from "./Settings.module.css";
 
@@ -16,10 +17,15 @@ const SECURE_URL: string = import.meta.env.VITE_SECURE_URL ?? "";
 export function Settings() {
   const theme = useTheme();
   const restrictions = useRestrictions();
+  const voiceMode = useVoiceMode();
+  const ttsVoice = useTtsVoice();
+  const cookAssistant = useCookAssistant();
   const { catalog } = useCatalog();
   const [status, setStatus] = useState<{ total: number; done: Record<string, number> } | null>(null);
+  const [voiceStatus, setVoiceStatus] = useState<VoiceStatus | null>(null);
   useEffect(() => {
     api<{ total: number; done: Record<string, number> }>("/api/enrichment/status").then(setStatus).catch(() => undefined);
+    api<VoiceStatus>("/api/voice/status").then(setVoiceStatus).catch(() => undefined);
   }, []);
   return (
     <div className={styles.page}>
@@ -62,6 +68,77 @@ export function Settings() {
           <input type="checkbox" checked={restrictions} onChange={(e) => restrictionStore.set(e.target.checked)} />
           Show gluten-free and dairy-free on dishes
         </label>
+        <div className={styles.item} style={{ marginTop: 14 }}>
+          <b>Hands-free cook mode voice</b>
+          <div className={styles.row} style={{ marginTop: 8 }}>
+            <div className={styles.segmented} role="group" aria-label="Voice engine">
+              {(["browser", "local"] as VoiceMode[]).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={voiceMode === value}
+                  disabled={value === "local" && !voiceStatus?.local_tts}
+                  onClick={() => voiceModeStore.set(value)}
+                >
+                  {value === "browser" ? "Browser voice" : "Local neural voice"}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              className={styles.button}
+              onClick={() =>
+                speakText(
+                  "Step 1. Heat the oil over medium heat until shimmering.",
+                  voiceStatus?.local_tts ? voiceMode : "browser",
+                  ttsVoice || voiceStatus?.tts_voice || undefined,
+                )
+              }
+            >
+              Test voice
+            </button>
+          </div>
+          {voiceStatus?.local_tts && voiceMode === "local" && (voiceStatus.tts_voices?.length ?? 0) > 1 && (
+            <div className={styles.voicePills} role="group" aria-label="Local voice">
+              {voiceStatus.tts_voices!.map((voiceId) => {
+                const selected = (ttsVoice || voiceStatus.tts_voice) === voiceId;
+                return (
+                  <button
+                    key={voiceId}
+                    type="button"
+                    className={styles.voiceChip}
+                    aria-pressed={selected}
+                    onClick={() => {
+                      ttsVoiceStore.set(voiceId);
+                      speakText("Step 1. Heat the oil over medium heat until shimmering.", "local", voiceId);
+                    }}
+                  >
+                    {formatVoiceLabel(voiceId)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <p className={styles.muted} style={{ marginTop: 6 }}>
+            {voiceStatus?.local_tts
+              ? `Local model ready: ${voiceStatus.tts_model}. Falls back to the browser voice automatically when offline.`
+              : "Uses the browser's built-in voice by default. Set TTS_BASE_URL and COOKT_TTS_MODEL on your server to unlock a local neural voice model."}
+          </p>
+          <label className={styles.toggle} style={{ marginTop: 10 }}>
+            <input
+              type="checkbox"
+              checked={Boolean(voiceStatus?.cook_assistant && cookAssistant)}
+              disabled={!voiceStatus?.cook_assistant}
+              onChange={(e) => cookAssistantStore.set(e.target.checked)}
+            />
+            Ask recipe questions hands-free
+          </label>
+          <p className={styles.muted} style={{ marginTop: 4 }}>
+            {voiceStatus?.cook_assistant
+              ? `Cook Assistant ready (${voiceStatus.cook_assistant_model}). Knows the full recipe and your current step so you can ask substitutions, quantities, or timing aloud.`
+              : "Set COOKT_COOK_ASSISTANT_MODEL on your server to enable recipe-aware hands-free Q&A."}
+          </p>
+        </div>
         {!window.isSecureContext && (
           <p className={styles.muted}>
             <b>Offline needs the secure address.</b> Browsers only allow offline storage over HTTPS. Open{" "}
@@ -76,6 +153,13 @@ export function Settings() {
 }
 
 const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+
+function formatVoiceLabel(id: string): string {
+  const m = id.match(/^([ab])([fm])_(.+)$/);
+  if (!m) return id.charAt(0).toUpperCase() + id.slice(1);
+  const name = m[3].charAt(0).toUpperCase() + m[3].slice(1);
+  return m[1] === "b" ? `${name} (UK)` : name;
+}
 
 function HomeScreen({ recipeCount, photos }: { recipeCount: number; photos: string[] }) {
   const standalone = isStandalone();

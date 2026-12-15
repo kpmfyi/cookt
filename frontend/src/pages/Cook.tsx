@@ -9,10 +9,14 @@ import { Ticket } from "../components/Ticket";
 import { TimerStrip } from "../components/TimerStrip";
 import { findRecipe, useCatalog } from "../lib/catalog";
 import { formatQuantity } from "../lib/fractions";
+import { canSpeak, getSpeechRecognition, stopSpeaking } from "../lib/handsFree";
 import { useUnits } from "../lib/prefs";
 import { clearProgress, loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
+import { matchStepIngredients } from "../lib/stepIngredients";
+import { type FlatStep, useHandsFree } from "../lib/useHandsFree";
 import type { Recipe } from "../lib/types";
+import { amountAndRest, displayLine } from "../lib/units";
 import styles from "./Cook.module.css";
 
 interface WakeLockSentinelLike { release: () => Promise<void>; released?: boolean }
@@ -57,8 +61,6 @@ export function Cook({ slug }: { slug: string }) {
   return <CookRail key={recipe.id} recipe={recipe} />;
 }
 
-interface FlatStep { id: string; text: string; number: number; section?: string | null }
-
 function CookRail({ recipe }: { recipe: Recipe }) {
   const units = useUnits();
   const wake = useWakeLock();
@@ -84,6 +86,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
       section.steps.map((step) => ({ id: step.id, text: step.text, number: ++n, section: section.heading })),
     );
   }, [recipe]);
+  const stepIngredients = useMemo(
+    () => steps.map((step) => matchStepIngredients(step.text, recipe.document.ingredient_sections)),
+    [steps, recipe.document.ingredient_sections],
+  );
   const lastIndex = steps.length; // index == steps.length is the "finish" ticket
   const index = Math.min(progress.step, lastIndex);
   const checked = new Set(progress.checked);
@@ -100,13 +106,29 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     [recipe.id],
   );
   const go = useCallback((to: number) => update({ step: Math.max(0, Math.min(lastIndex, to)) }), [update, lastIndex]);
+  const toggleIngredient = useCallback(
+    (id: string) =>
+      update({ checked: checked.has(id) ? progress.checked.filter((x) => x !== id) : [...progress.checked, id] }),
+    [update, checked, progress.checked],
+  );
 
   useEffect(() => {
     document.title = `Cooking · ${recipe.title}`;
     return () => {
+      stopSpeaking();
       document.title = "cookt";
     };
   }, [recipe.title]);
+
+  const { handsFree, voiceNote, readStep: readCurrentStep, toggleHandsFree } = useHandsFree({
+    recipe,
+    steps,
+    stepIndex: index,
+    maxStepIndex: lastIndex,
+    factor: progress.factor,
+    timerMode: "cook",
+    onStepChange: go,
+  });
 
   // Arrow keys, Page Up/Down and Space work from a keyboard or a foot pedal.
   useEffect(() => {
@@ -195,12 +217,42 @@ function CookRail({ recipe }: { recipe: Recipe }) {
             {wake && <span className={styles.wake}> · screen stays on</span>}
           </p>
         </div>
+        {canSpeak() && (
+          <button
+            type="button"
+            className={styles.voiceBtn}
+            onClick={() => readCurrentStep(index)}
+            aria-label="Read current step aloud"
+            title="Read step aloud"
+          >
+            <Icon name="volume" size={18} />
+          </button>
+        )}
+        {getSpeechRecognition() && (
+          <button
+            type="button"
+            className={styles.voiceBtn}
+            aria-pressed={handsFree}
+            onClick={toggleHandsFree}
+            aria-label={handsFree ? "Stop hands-free voice control" : "Start hands-free voice control"}
+            title="Hands-free voice control"
+          >
+            <Icon name="mic" size={18} />
+            <span className={styles.voiceLabel}>{handsFree ? "Listening" : "Hands-free"}</span>
+          </button>
+        )}
         <button type="button" className={styles.mise} aria-expanded={miseOpen} onClick={() => setMiseOpen(!miseOpen)}>
           <Icon name="book" size={18} /> {checked.size}/{totalIngredients}
         </button>
       </header>
 
       <div className={styles.tabs}>
+        {voiceNote && (
+          <div className={styles.voiceBanner} data-active={handsFree || undefined} role="status" aria-live="polite">
+            <span className={styles.voiceDot} aria-hidden="true" />
+            <span>{voiceNote}</span>
+          </div>
+        )}
         <RecipeTabs variant="cook" />
         <div className={styles.strip}><StepStrip steps={steps} recipeId={recipe.id} index={index} /></div>
       </div>
@@ -261,6 +313,36 @@ function CookRail({ recipe }: { recipe: Recipe }) {
                       <span className={styles.num}>{step.number}</span>
                       <span className={styles.stepMeta}>{step.section ?? `of ${steps.length}`}</span>
                     </div>
+                    {stepIngredients[i].length > 0 && (
+                      <div className={styles.stepIngs} aria-label="Ingredients in this step">
+                        <span className={styles.stepIngLabel}>
+                          In this step{progress.factor !== 1 ? ` · ${formatQuantity(progress.factor)}×` : ""}
+                        </span>
+                        <div className={styles.stepIngChips}>
+                          {stepIngredients[i].map((ing) => {
+                            const [amount, rest] = amountAndRest(displayLine(ing, progress.factor, units));
+                            const done = checked.has(ing.id);
+                            return (
+                              <button
+                                key={ing.id}
+                                type="button"
+                                role="checkbox"
+                                aria-checked={done}
+                                className={`${styles.stepIngChip} ${done ? styles.stepIngDone : ""}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleIngredient(ing.id);
+                                }}
+                              >
+                                {amount && <b>{amount}</b>}
+                                {amount ? " " : null}
+                                <span>{rest}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     <p className={styles.text}>
                       <StepText text={step.text} units={units} recipeId={recipe.id} recipeTitle={recipe.title} stepLabel={`Step ${step.number}`} />
                     </p>

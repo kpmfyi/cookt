@@ -1,10 +1,11 @@
-/* a grey card; its chips are page-coloured so they stand out from it */
+/* a bordered card; its chips are crisp page-coloured pills with warm active states */
 .panel {
   --chip: var(--bg);
   display: grid;
   gap: var(--s-3);
-  margin-top: var(--s-3);
+  margin-top: var(--s-2);
   padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--rule);
   border-radius: var(--radius-l);
   background: var(--panel);
 }
@@ -17,7 +18,7 @@
 }
 
 .label {
-  font-size: var(--fs--1);
+  font-size: 0.82rem;
   font-weight: 600;
   color: var(--ink-soft);
 }
@@ -32,24 +33,49 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  height: 40px;
-  padding: 0 var(--s-3);
-  border: 0;
+  height: 34px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
   border-radius: var(--radius-pill);
   background: var(--chip);
-  color: var(--on-chip);
-  font-size: var(--fs--1);
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  font-weight: 500;
   white-space: nowrap;
+  transition: background 120ms, border-color 120ms, color 120ms;
 }
 
 .chip:hover {
-  background: var(--chip-hover);
+  color: var(--ink);
+  border-color: var(--rule-strong);
 }
 
 .chip[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
   font-weight: 600;
+}
+
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-pill);
+  background: var(--c-dot, var(--ink-faint));
+  flex: none;
+}
+
+[data-region="east"]  { --c-dot: var(--c-east-dot);  --c-bg: var(--c-east-bg);  --c-ink: var(--c-east-ink);  --c-bd: var(--c-east-bd); }
+[data-region="sea"]   { --c-dot: var(--c-sea-dot);   --c-bg: var(--c-sea-bg);   --c-ink: var(--c-sea-ink);   --c-bd: var(--c-sea-bd); }
+[data-region="south"] { --c-dot: var(--c-south-dot); --c-bg: var(--c-south-bg); --c-ink: var(--c-south-ink); --c-bd: var(--c-south-bd); }
+[data-region="med"]   { --c-dot: var(--c-med-dot);   --c-bg: var(--c-med-bg);   --c-ink: var(--c-med-ink);   --c-bd: var(--c-med-bd); }
+[data-region="lat"]   { --c-dot: var(--c-lat-dot);   --c-bg: var(--c-lat-bg);   --c-ink: var(--c-lat-ink);   --c-bd: var(--c-lat-bd); }
+[data-region="west"]  { --c-dot: var(--c-west-dot);  --c-bg: var(--c-west-bg);  --c-ink: var(--c-west-ink);  --c-bd: var(--c-west-bd); }
+
+.chip[data-region][aria-pressed="true"] {
+  background: var(--c-bg, var(--brand-soft));
+  border-color: var(--c-bd, var(--brand-border));
+  color: var(--c-ink, var(--brand-ink));
 }
 
 .chip:disabled {

@@ -243,6 +243,20 @@ def resolve_note(note_id: str) -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.delete("/api/recipes/{key}")
+def archive_recipe(key: str) -> dict[str, Any]:
+    c = conn()
+    return recipes.archive_recipe(c, recipes.resolve_id(c, key))
+
+
+@app.post("/api/recipes/{key}/restore")
+def restore_recipe(key: str) -> dict[str, Any]:
+    try:
+        return recipes.unarchive_recipe(conn(), key)
+    except LookupError as exc:
+        raise HTTPException(404, "recipe not found") from exc
+
+
 # --- people ------------------------------------------------------------------------------
 
 
@@ -277,12 +291,15 @@ def semantic(q: str, limit: int = 40) -> dict[str, Any]:
     return {"results": search.semantic(conn(), q, limit=limit)}
 
 
+# --- hands-free local voice (optional) --------------------------------------------------
+
+
 # --- feature routers ---------------------------------------------------------------------
 
 from .api import intelligence as _intelligence  # noqa: E402
 
 app.include_router(_intelligence.router)
-for _optional in ("imports", "planning", "review", "push"):
+for _optional in ("imports", "planning", "review", "push", "voice"):
     try:
         _module = __import__(f"cookt.api.{_optional}", fromlist=["router"])
     except ModuleNotFoundError as _exc:

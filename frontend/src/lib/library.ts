@@ -4,12 +4,16 @@ import type { Recipe } from "./types";
 
 export const FACETS = ["course", "cuisine", "protein", "diet"] as const;
 export type Facet = (typeof FACETS)[number];
-export type Sort = "relevance" | "recent" | "az" | "last-cooked" | "never-cooked";
+export type Sort = "relevance" | "recent" | "az" | "cuisine" | "last-cooked" | "never-cooked";
+
+export type LibraryView = "list" | "grid" | "globe" | "map";
 
 export interface LibraryQuery {
   q: string;
   selected: Record<Facet, string[]>;
   favorites: boolean;
+  cooked?: boolean;
+  view?: LibraryView;
   sort: Sort;
 }
 
@@ -17,6 +21,8 @@ export const emptyQuery: LibraryQuery = {
   q: "",
   selected: { course: [], cuisine: [], protein: [], diet: [] },
   favorites: false,
+  cooked: false,
+  view: "list",
   sort: "az",
 };
 
@@ -50,6 +56,7 @@ export function applyLibrary(all: Recipe[], query: LibraryQuery, rankedIds: stri
     pool = rankedIds.map((id) => byId.get(id)).filter((recipe): recipe is Recipe => Boolean(recipe));
   }
   if (query.favorites) pool = pool.filter((recipe) => recipe.favorites.length > 0);
+  if (query.cooked) pool = pool.filter((recipe) => Boolean(recipe.cooked));
   if (query.sort === "never-cooked") pool = pool.filter((recipe) => !recipe.cooked);
 
   const counts = {} as Record<Facet, FacetCount[]>;
@@ -72,6 +79,7 @@ export function applyLibrary(all: Recipe[], query: LibraryQuery, rankedIds: stri
   }
 
   const byTitle = (a: Recipe, b: Recipe) => sortKey(a.title).localeCompare(sortKey(b.title), undefined, { sensitivity: "base" });
+  const primaryCuisine = (r: Recipe) => r.tags.cuisine?.[0] ?? "";
   let recipes = pool.filter((recipe) => FACETS.every((facet) => matchesFacet(recipe, facet, query.selected[facet])));
   const keepRanking = rankedIds !== null && query.sort === "relevance";
   if (!keepRanking) {
@@ -79,6 +87,14 @@ export function applyLibrary(all: Recipe[], query: LibraryQuery, rankedIds: stri
       relevance: (a, b) => b.created_at.localeCompare(a.created_at),
       recent: (a, b) => b.created_at.localeCompare(a.created_at),
       az: byTitle,
+      cuisine: (a, b) => {
+        const ca = primaryCuisine(a);
+        const cb = primaryCuisine(b);
+        if (!ca && !cb) return byTitle(a, b);
+        if (!ca) return 1;
+        if (!cb) return -1;
+        return ca.localeCompare(cb, undefined, { sensitivity: "base" }) || byTitle(a, b);
+      },
       "never-cooked": byTitle,
       "last-cooked": (a, b) => (b.cooked?.last ?? "").localeCompare(a.cooked?.last ?? "") || byTitle(a, b),
     };

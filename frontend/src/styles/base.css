@@ -116,3 +116,17 @@ input[type="search"]::-webkit-search-decoration {
     user-select: none;
   }
 }
+
+/* Native View Transitions: crisp, fast cross-fade while keeping top nav anchored. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0ms;
+  }
+}

@@ -439,6 +439,34 @@ def resolve_note(conn: sqlite3.Connection, note_id: str) -> None:
     conn.execute("UPDATE next_time_notes SET resolved_at = ? WHERE id = ?", (db.now(), note_id))
 
 
+def archive_recipe(conn: sqlite3.Connection, recipe_id: str) -> dict[str, Any]:
+    """Soft-delete a recipe by setting archived_at; disappears from catalog, search, and MCP."""
+    now = db.now()
+    with db.tx(conn):
+        conn.execute(
+            "UPDATE recipes SET archived_at = ?, updated_at = ? "
+            "WHERE id = ? AND archived_at IS NULL",
+            (now, now, recipe_id),
+        )
+    return {"ok": True, "id": recipe_id}
+
+
+def unarchive_recipe(conn: sqlite3.Connection, key: str) -> dict[str, Any]:
+    """Restore a previously archived recipe by id or slug."""
+    row = conn.execute(
+        "SELECT id FROM recipes WHERE id = ? OR slug = ?", (key, key)
+    ).fetchone()
+    if row is None:
+        raise LookupError(key)
+    recipe_id = row["id"]
+    with db.tx(conn):
+        conn.execute(
+            "UPDATE recipes SET archived_at = NULL, updated_at = ? WHERE id = ?",
+            (db.now(), recipe_id),
+        )
+    return {"ok": True, "id": recipe_id}
+
+
 def summary(row: sqlite3.Row | dict[str, Any], tags: dict[str, list[str]]) -> dict[str, Any]:
     """cookt2-compatible recipe summary (MCP search_recipes shape)."""
     all_tags = [v for kind in TAG_KINDS for v in tags.get(kind, [])]

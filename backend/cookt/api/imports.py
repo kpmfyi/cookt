@@ -235,27 +235,54 @@ async def share_target(request: Request) -> RedirectResponse:
 @router.get("/api/inbox")
 def list_inbox(
     include_done: bool = False,
+    sort: str = Query("best", pattern="^(best|newest)$"),
     limit: int = Query(200, ge=1, le=1000),
     offset: int = Query(0, ge=0),
 ) -> dict[str, Any]:
-    """Newest first, one page at a time: a whole cookbook can be waiting, and each item carries its draft."""
+    """One page at a time: ranked by catalog fit ('best') or newest first."""
     where = "" if include_done else "WHERE status NOT IN ('saved', 'dismissed')"
     conn = _conn()
     total = conn.execute(f"SELECT COUNT(*) FROM inbox {where}").fetchone()[0]
-    rows = conn.execute(
-        f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?", (limit, offset)
-    ).fetchall()
+    if sort == "best":
+        # Score across the full waiting queue so page 1 always surfaces the highest-value recipes.
+        rows = conn.execute(
+            f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id"
+        ).fetchall()
+    else:
+        rows = conn.execute(
+            f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
+            (limit, offset),
+        ).fetchall()
+    recipe_index = imports.build_recipe_index(conn) if rows else []
+    profile = imports.build_taste_profile(recipe_index) if rows else None
     items = []
     for row in rows:
         item = imports.row_dict(row)
         if item["draft"]:
             doc = item["draft"]["document"]
+            if item["status"] != "saved":
+                item["duplicates"] = imports.find_duplicates(
+                    conn, item["draft"], index=recipe_index
+                )
             item["summary"] = {
                 "title": doc["title"],
                 "ingredients": sum(len(s["ingredients"]) for s in doc["ingredient_sections"]),
                 "steps": sum(len(s["steps"]) for s in doc["instruction_sections"]),
             }
+        if profile is not None:
+            fit_score, fit_reason = imports.score_inbox_item(item, profile)
+            item["fit_score"] = fit_score
+            item["fit_reason"] = fit_reason
         items.append(item)
+    if sort == "best":
+        items.sort(
+            key=lambda x: (
+                0 if x["status"] == "ready" else 1 if x["status"] != "failed" else 2,
+                -(x.get("fit_score") or 0),
+                x["created_at"],
+            )
+        )
+        items = items[offset : offset + limit]
     recent = [
         {
             "id": r["id"],

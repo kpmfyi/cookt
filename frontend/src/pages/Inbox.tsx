@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { api, post, put } from "../lib/api";
 import { refreshCatalog } from "../lib/catalog";
+import { formatMinutes } from "../lib/durations";
 import { ingredientBlocks, stepBlocks, toIngredientSections, toInstructionSections } from "../lib/editing";
 import { usePerson } from "../lib/prefs";
 import { linkProps, navigate, useLocation } from "../lib/router";
@@ -42,6 +43,8 @@ interface Item {
   draft: Draft | null;
   error?: string | null;
   duplicates: { recipe_id: string; title: string; reason: string }[];
+  fit_score?: number;
+  fit_reason?: string;
   created_at: string;
 }
 const WORKING = new Set(["queued", "uploading", "fetching", "extracting"]);
@@ -53,19 +56,29 @@ const STATUS_LABEL: Record<string, string> = {
 /** Items per page: a whole imported cookbook can be waiting, and every item renders its draft. */
 const PAGE = 200;
 
+type QueueFilter = "all" | "ready" | "dupes" | "failed";
+type QueueSort = "best" | "newest";
+
 export function Inbox() {
   const [items, setItems] = useState<Item[]>([]);
   const [total, setTotal] = useState(0);
   const [shown, setShown] = useState(PAGE);
   const [recent, setRecent] = useState<{ id: string; title: string; slug: string }[]>([]);
   const [offline, setOffline] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [savingAll, setSavingAll] = useState(false);
+  const [importOpen, setImportOpen] = useState<boolean | null>(null);
+  const [filter, setFilter] = useState<QueueFilter>("all");
+  const [sort, setSort] = useState<QueueSort>("best");
+  const [search, setSearch] = useState("");
+  const person = usePerson();
   const { query } = useLocation();
   const highlight = query.get("item");
 
   const load = useCallback(async () => {
     try {
       const data = await api<{ items: Item[]; total: number; recently_saved: { id: string; title: string; slug: string }[] }>(
-        `/api/inbox?limit=${shown}`,
+        `/api/inbox?limit=${shown}&sort=${sort}`,
       );
       setItems(data.items);
       setTotal(data.total ?? data.items.length);
@@ -73,8 +86,10 @@ export function Inbox() {
       setOffline(false);
     } catch {
       setOffline(true);
+    } finally {
+      setLoaded(true);
     }
-  }, [shown]);
+  }, [shown, sort]);
   useEffect(() => void load(), [load]);
   const busy = items.some((item) => WORKING.has(item.status));
   useEffect(() => {
@@ -83,16 +98,136 @@ export function Inbox() {
     return () => clearInterval(handle);
   }, [busy, load]);
 
+  const readyItems = useMemo(() => items.filter((item) => item.status === "ready"), [items]);
+  const dupeItems = useMemo(() => items.filter((item) => item.duplicates.length > 0), [items]);
+  const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
+  const cleanReady = useMemo(
+    () =>
+      readyItems.filter(
+        (item) =>
+          item.draft &&
+          item.duplicates.length === 0 &&
+          (item.draft.uncertain_lines?.length ?? 0) === 0,
+      ),
+    [readyItems],
+  );
+
+  const visibleItems = useMemo(() => {
+    let pool = items;
+    if (filter === "ready") pool = readyItems;
+    else if (filter === "dupes") pool = dupeItems;
+    else if (filter === "failed") pool = failedItems;
+    const q = search.trim().toLowerCase();
+    if (!q) return pool;
+    return pool.filter((item) => {
+      const title = (item.draft?.document.title ?? item.input.title ?? item.input.url ?? "").toLowerCase();
+      const site = (item.draft?.source_site ?? "").toLowerCase();
+      const ings = (item.draft?.document.ingredient_sections ?? [])
+        .flatMap((s) => s.ingredients.map((i) => i.source_text))
+        .join(" ")
+        .toLowerCase();
+      return title.includes(q) || site.includes(q) || ings.includes(q);
+    });
+  }, [items, readyItems, dupeItems, failedItems, filter, search]);
+
+  const showImport = importOpen ?? (!loaded || items.length === 0);
+
+  async function saveAllClean() {
+    if (savingAll || cleanReady.length === 0) return;
+    setSavingAll(true);
+    try {
+      for (const item of cleanReady) {
+        await post(`/api/inbox/${item.id}/save`, { merge_into: null, person_id: person || null });
+      }
+      refreshCatalog();
+      await load();
+    } finally {
+      setSavingAll(false);
+    }
+  }
+
   return (
     <div className={styles.page}>
-      <header className={styles.head}><h1>Inbox</h1></header>
-      <ImportPanel onQueued={load} />
+      <header className={styles.head}>
+        <div className={styles.headTitle}>
+          <h1>Add</h1>
+          {total > 0 && (
+            <span className={styles.queueCount}>
+              {readyItems.length > 0 ? `${readyItems.length} ready` : `${total} in queue`}
+            </span>
+          )}
+        </div>
+        {items.length > 0 && (
+          <button
+            type="button"
+            className={styles.toggleImport}
+            aria-expanded={showImport}
+            onClick={() => setImportOpen(!showImport)}
+          >
+            <Icon name={showImport ? "close" : "plus"} size={15} />
+            <span>{showImport ? "Hide import" : "Import recipe"}</span>
+          </button>
+        )}
+      </header>
+
+      {showImport && <ImportPanel onQueued={load} />}
       {offline && <p className={styles.notice}>Imports need a connection to the kitchen server.</p>}
+
+      {items.length > 0 && (
+        <div className={styles.triageToolbar}>
+          <div className={styles.filterPills} role="group" aria-label="Filter queue">
+            <button type="button" className={styles.filterPill} aria-pressed={filter === "all"} onClick={() => setFilter("all")}>
+              All <span className={styles.pillCount}>{items.length}</span>
+            </button>
+            {readyItems.length > 0 && (
+              <button type="button" className={styles.filterPill} aria-pressed={filter === "ready"} onClick={() => setFilter("ready")}>
+                Ready <span className={styles.pillCount}>{readyItems.length}</span>
+              </button>
+            )}
+            {dupeItems.length > 0 && (
+              <button type="button" className={styles.filterPill} aria-pressed={filter === "dupes"} onClick={() => setFilter("dupes")}>
+                Duplicates <span className={styles.pillCount}>{dupeItems.length}</span>
+              </button>
+            )}
+            {failedItems.length > 0 && (
+              <button type="button" className={styles.filterPill} aria-pressed={filter === "failed"} onClick={() => setFilter("failed")}>
+                Failed <span className={styles.pillCount}>{failedItems.length}</span>
+              </button>
+            )}
+          </div>
+          <div className={styles.toolbarRight}>
+            <div className={styles.sortSeg} role="group" aria-label="Sort queue">
+              <button type="button" aria-pressed={sort === "best"} onClick={() => setSort("best")}>Best fit</button>
+              <button type="button" aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>Newest</button>
+            </div>
+            {items.length > 4 && (
+              <label className={styles.queueSearch}>
+                <Icon name="search" size={15} />
+                <input
+                  type="search"
+                  placeholder="Filter queue…"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                />
+              </label>
+            )}
+            {cleanReady.length >= 2 && (
+              <button type="button" className={styles.keepAllBtn} disabled={savingAll} onClick={saveAllClean}>
+                <Icon name="check" size={15} /> {savingAll ? "Keeping…" : `Keep all clean (${cleanReady.length})`}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className={styles.list}>
-        {items.map((item) => (
-          <InboxItem key={item.id} item={item} onChange={load} highlight={item.id === highlight} />
+        {visibleItems.map((item) => (
+          <InboxItem key={item.id} item={item} onChange={load} highlight={item.id === highlight} batchMode={items.length > 1} />
         ))}
       </div>
+      {items.length > 0 && visibleItems.length === 0 && (
+        <p className={styles.notice}>No queued items match this filter.</p>
+      )}
       {total > items.length && (
         <button type="button" className={`${styles.secondary} ${styles.more}`} onClick={() => setShown((n) => n + PAGE)}>
           Show {Math.min(PAGE, total - items.length)} more ({total - items.length} waiting)
@@ -266,8 +401,13 @@ function stepFlags(status: string) {
   return order.map((name, i) => ({ name, on: at >= i || status === "ready" }));
 }
 
-function InboxItem({ item, onChange, highlight }: { item: Item; onChange: () => void; highlight: boolean }) {
+function InboxItem({ item, onChange, highlight, batchMode }: { item: Item; onChange: () => void; highlight: boolean; batchMode: boolean }) {
   const person = usePerson();
+  const draft = item.draft;
+  const doc = draft?.document;
+  const uncertain = new Set(draft?.uncertain_lines ?? []);
+  const needsConfirm = item.kind === "handwritten" && uncertain.size > 0;
+  const [expanded, setExpanded] = useState(highlight || needsConfirm);
   const [editing, setEditing] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -277,11 +417,21 @@ function InboxItem({ item, onChange, highlight }: { item: Item; onChange: () => 
     if (highlight) ref.current?.scrollIntoView({ block: "start" });
   }, [highlight]);
 
-  const draft = item.draft;
-  const doc = draft?.document;
-  const uncertain = new Set(draft?.uncertain_lines ?? []);
-  const needsConfirm = item.kind === "handwritten" && uncertain.size > 0;
   const title = doc?.title ?? item.input.title ?? item.input.url ?? item.input.filename ?? `${item.kind} import`;
+  const allIngredients = doc ? doc.ingredient_sections.flatMap((s) => s.ingredients) : [];
+  const allSteps = doc ? doc.instruction_sections.flatMap((s) => s.steps) : [];
+  const previewIngs = allIngredients.slice(0, 7).map((i) => i.name?.trim() || i.source_text);
+  const moreIngCount = Math.max(0, allIngredients.length - previewIngs.length);
+  const thumb =
+    draft?.image_urls?.[0] ??
+    (item.input.images?.[0] ? `/api/inbox-uploads/${item.id}/${item.input.images[0]}` : null);
+  const timeLabel = formatMinutes(draft?.total_minutes ?? null);
+  const facts = [
+    draft?.source_site ?? (draft ? `via ${draft.method}` : null),
+    timeLabel,
+    doc?.yield_text ?? draft?.yield_text ?? null,
+    doc ? `${allIngredients.length} ing · ${allSteps.length} steps` : null,
+  ].filter(Boolean);
 
   async function save(mergeInto?: string) {
     setBusy(true);
@@ -289,9 +439,20 @@ function InboxItem({ item, onChange, highlight }: { item: Item; onChange: () => 
     try {
       const saved = await post<{ slug: string }>(`/api/inbox/${item.id}/save`, { merge_into: mergeInto ?? null, person_id: person || null });
       refreshCatalog();
-      navigate(`/r/${saved.slug}`);
+      if (batchMode && !mergeInto) onChange();
+      else navigate(`/r/${saved.slug}`);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function discard() {
+    setBusy(true);
+    try {
+      await post(`/api/inbox/${item.id}/dismiss`, {});
+      onChange();
     } finally {
       setBusy(false);
     }
@@ -300,21 +461,74 @@ function InboxItem({ item, onChange, highlight }: { item: Item; onChange: () => 
   const isUncertain = (text: string) => [...uncertain].some((line) => line && (text.includes(line) || line.includes(text)));
 
   return (
-    <article className={styles.item} aria-label={title}>
+    <article
+      className={styles.item}
+      data-state={item.status}
+      data-duplicate={item.duplicates.length > 0 || undefined}
+      aria-label={title}
+    >
       <section ref={ref}>
-        <div className={styles.itemHead}>
-          <h2>{title}</h2>
-          <span className={`${styles.status} ${WORKING.has(item.status) ? styles.working : ""}`} data-state={item.status}>
-            {STATUS_LABEL[item.status] ?? item.status}
-          </span>
-          {WORKING.has(item.status) && (
-            <span className={styles.steps} aria-hidden="true">
-              {stepFlags(item.status).map((s) => <span key={s.name} data-on={s.on}>{s.name}</span>)}
-            </span>
+        <div className={styles.triageRow} data-thumb={thumb ? true : undefined}>
+          {thumb && <img className={styles.triageThumb} src={thumb} alt="" loading="lazy" decoding="async" />}
+          <div className={styles.triageMain}>
+            <div className={styles.triageTitleLine}>
+              <h2>{title}</h2>
+              {item.status !== "ready" && (
+                <span className={`${styles.status} ${WORKING.has(item.status) ? styles.working : ""}`} data-state={item.status}>
+                  {STATUS_LABEL[item.status] ?? item.status}
+                </span>
+              )}
+              {item.duplicates.length > 0 && <span className={styles.warnBadge}>Possible duplicate</span>}
+              {uncertain.size > 0 && <span className={styles.warnBadge}>{uncertain.size} uncertain</span>}
+              {item.status === "ready" && item.fit_score != null && item.duplicates.length === 0 && (
+                <span className={styles.fitBadge} data-high={item.fit_score >= 75 || undefined}>
+                  <b>{item.fit_score}</b>
+                  {item.fit_reason && <span>· {item.fit_reason}</span>}
+                </span>
+              )}
+            </div>
+            {facts.length > 0 && <p className={styles.meta}>{facts.join(" · ")}</p>}
+            {previewIngs.length > 0 && !expanded && (
+              <p className={styles.ingPreview}>
+                {previewIngs.join(" · ")}
+                {moreIngCount > 0 && <span className={styles.ingMore}> +{moreIngCount} more</span>}
+              </p>
+            )}
+            {WORKING.has(item.status) && (
+              <span className={styles.steps} aria-hidden="true">
+                {stepFlags(item.status).map((s) => <span key={s.name} data-on={s.on}>{s.name}</span>)}
+              </span>
+            )}
+          </div>
+
+          {draft && doc && !editing && (
+            <div className={styles.triageActions}>
+              <button
+                type="button"
+                className={styles.keepBtn}
+                disabled={busy || (needsConfirm && !confirmed)}
+                onClick={() => save()}
+              >
+                <Icon name="check" size={16} /> Keep
+              </button>
+              <button type="button" className={styles.discardBtn} disabled={busy} onClick={discard}>
+                <Icon name="trash" size={15} /> Discard
+              </button>
+              <button
+                type="button"
+                className={styles.inspectBtn}
+                aria-expanded={expanded}
+                onClick={() => setExpanded(!expanded)}
+              >
+                <span>{expanded ? "Hide" : "Preview"}</span>
+                <Icon name="chevronDown" size={14} />
+              </button>
+            </div>
           )}
         </div>
+
         {item.status === "failed" && (
-          <>
+          <div className={styles.failedBox}>
             <p className={styles.error}>{item.error}</p>
             {/verification|blocked|403|429|forbidden/i.test(item.error ?? "") && (
               <p className={styles.hint}>
@@ -322,99 +536,94 @@ function InboxItem({ item, onChange, highlight }: { item: Item; onChange: () => 
               </p>
             )}
             <div className={styles.actions}>
-              <button type="button" className={styles.primary} onClick={() => post(`/api/inbox/${item.id}/retry`, {}).then(onChange)}>Retry</button>
-              <button type="button" className={styles.danger} onClick={() => post(`/api/inbox/${item.id}/dismiss`, {}).then(onChange)}>Dismiss</button>
+              <button type="button" className={styles.keepBtn} onClick={() => post(`/api/inbox/${item.id}/retry`, {}).then(onChange)}>Retry</button>
+              <button type="button" className={styles.discardBtn} onClick={discard}><Icon name="trash" size={15} /> Discard</button>
             </div>
-          </>
+          </div>
         )}
-        {draft && doc && (
-          <>
-            <p className={styles.meta}>
-              via {draft.method}
-              {draft.source_site ? ` · ${draft.source_site}` : ""}
-              {draft.coverage != null ? ` · ${Math.round(draft.coverage * 100)}% text coverage` : ""}
-              {draft.nutrition ? " · publisher nutrition kept" : ""}
-              {draft.warnings?.length ? ` · ${draft.warnings.join("; ")}` : ""}
-            </p>
-            {item.duplicates.length > 0 && (
-              <div className={styles.dupes}>
-                <b>Looks like something you already have</b>
-                <ul>
-                  {item.duplicates.map((d) => (
-                    <li key={d.recipe_id}>
-                      <a {...linkProps(`/r/${d.recipe_id}`)}>{d.title}</a> <span className={styles.hint}>({d.reason})</span>
-                      <button type="button" className={styles.secondary} disabled={busy} onClick={() => save(d.recipe_id)}>Merge into this one</button>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+
+        {draft && doc && item.duplicates.length > 0 && (
+          <div className={styles.dupes}>
+            <b>Already in your recipes:</b>
+            <ul>
+              {item.duplicates.map((d) => (
+                <li key={d.recipe_id}>
+                  <a {...linkProps(`/r/${d.recipe_id}`)}>{d.title}</a> <span className={styles.hint}>({d.reason})</span>
+                  <button type="button" className={styles.inspectBtn} disabled={busy} onClick={() => save(d.recipe_id)}>Merge into this one</button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {draft && doc && uncertain.size > 0 && (
+          <div className={styles.confirm}>
+            <b>{uncertain.size} line{uncertain.size === 1 ? "" : "s"} the model wasn't sure about</b> (underlined below).
+            <ul>{[...uncertain].map((line) => <li key={line}>{line}</li>)}</ul>
+            {needsConfirm && (
+              <label>
+                <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I checked the highlighted lines
+              </label>
             )}
-            <div className={styles.side}>
-              <div className={styles.pane}>
-                <h3>Source</h3>
-                <div className={styles.source}>
-                  {item.input.url && <p><a href={item.input.url} target="_blank" rel="noreferrer">{item.input.url}</a></p>}
-                  {(item.input.images ?? []).map((name) => <img key={name} src={`/api/inbox-uploads/${item.id}/${name}`} alt="" />)}
-                  {draft.transcript ?? item.input.text ?? item.input.caption ?? null}
+          </div>
+        )}
+
+        {draft && doc && expanded && (
+          <div className={styles.previewBox}>
+            <div className={styles.previewHead}>
+              <span className={styles.previewLabel}>Recipe preview</span>
+              {!editing && (
+                <button type="button" className={styles.inspectBtn} onClick={() => setEditing(true)}>
+                  <Icon name="edit" size={15} /> Edit draft
+                </button>
+              )}
+            </div>
+            {editing ? (
+              <DraftEditor itemId={item.id} doc={doc} onDone={() => { setEditing(false); onChange(); }} />
+            ) : (
+              <div className={styles.previewGrid}>
+                <div className={styles.previewCol}>
+                  <h3>Ingredients ({allIngredients.length})</h3>
+                  {doc.ingredient_sections.map((section) => (
+                    <div key={section.id}>
+                      {section.heading && <b className={styles.subHead}>{section.heading}</b>}
+                      <ul className={styles.draftList}>
+                        {section.ingredients.map((ing) => (
+                          <li key={ing.id} className={isUncertain(ing.source_text) ? styles.uncertain : undefined}>{ing.source_text}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  ))}
+                </div>
+                <div className={styles.previewCol}>
+                  <h3>Method ({allSteps.length})</h3>
+                  {doc.instruction_sections.map((section) => (
+                    <div key={section.id}>
+                      {section.heading && <b className={styles.subHead}>{section.heading}</b>}
+                      <ol className={styles.draftList}>
+                        {section.steps.map((step) => (
+                          <li key={step.id} className={isUncertain(step.text) ? styles.uncertain : undefined}>{step.text}</li>
+                        ))}
+                      </ol>
+                    </div>
+                  ))}
                 </div>
               </div>
-              <div className={styles.pane}>
-                <h3>Recipe</h3>
-                {editing ? (
-                  <DraftEditor itemId={item.id} doc={doc} onDone={() => { setEditing(false); onChange(); }} />
-                ) : (
-                  <>
-                    <h4 className={styles.draftTitle}>{doc.title}</h4>
-                    {(doc.yield_text || draft.total_minutes) && <p className={styles.meta}>{doc.yield_text ? `Yield: ${doc.yield_text}` : ""}{doc.yield_text && draft.total_minutes ? " · " : ""}{draft.total_minutes ? `${draft.total_minutes} min total` : ""}</p>}
-                    {doc.ingredient_sections.map((section) => (
-                      <div key={section.id}>
-                        {section.heading && <b>{section.heading}</b>}
-                        <ul className={styles.draftList}>
-                          {section.ingredients.map((ing) => (
-                            <li key={ing.id} className={isUncertain(ing.source_text) ? styles.uncertain : undefined}>{ing.source_text}</li>
-                          ))}
-                        </ul>
-                      </div>
-                    ))}
-                    {doc.instruction_sections.map((section) => (
-                      <div key={section.id}>
-                        {section.heading && <b>{section.heading}</b>}
-                        <ol className={styles.draftList}>
-                          {section.steps.map((step) => (
-                            <li key={step.id} className={isUncertain(step.text) ? styles.uncertain : undefined}>{step.text}</li>
-                          ))}
-                        </ol>
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            </div>
-            {uncertain.size > 0 && (
-              <div className={styles.confirm}>
-                <b>{uncertain.size} line{uncertain.size === 1 ? "" : "s"} the model wasn't sure about</b> (highlighted). Check them against the photo{needsConfirm ? " before saving" : ""}.
-                <ul>{[...uncertain].map((line) => <li key={line}>{line}</li>)}</ul>
-                {needsConfirm && (
-                  <label>
-                    <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} /> I checked the highlighted lines
-                  </label>
-                )}
-              </div>
             )}
-            {error && <p className={styles.error} role="alert">{error}</p>}
-            {!editing && (
-              <div className={styles.actions}>
-                <button type="button" className={styles.primary} disabled={busy || (needsConfirm && !confirmed)} onClick={() => save()}>
-                  <Icon name="check" size={18} /> Save to recipes
-                </button>
-                <button type="button" className={styles.secondary} onClick={() => setEditing(true)}><Icon name="edit" size={18} /> Edit first</button>
-                <button type="button" className={styles.danger} onClick={() => post(`/api/inbox/${item.id}/dismiss`, {}).then(onChange)}>Dismiss</button>
+            <details className={styles.sourceDetails}>
+              <summary>Original source</summary>
+              <div className={styles.source}>
+                {item.input.url && <p><a href={item.input.url} target="_blank" rel="noreferrer">{item.input.url}</a></p>}
+                {(item.input.images ?? []).map((name) => <img key={name} src={`/api/inbox-uploads/${item.id}/${name}`} alt="" />)}
+                {draft.transcript ?? item.input.text ?? item.input.caption ?? null}
               </div>
-            )}
-          </>
+            </details>
+          </div>
         )}
+
+        {error && <p className={styles.error} role="alert">{error}</p>}
         {WORKING.has(item.status) && (
-          <p className={styles.meta}>
+          <p className={styles.meta} style={{ marginTop: 8 }}>
             {item.kind === "photos" || item.kind === "handwritten"
               ? "Reading the pages with the local vision model — this can take a minute or two."
               : "Working on it. You can leave this page; it keeps going."}

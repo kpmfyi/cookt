@@ -4,6 +4,10 @@ import { durationSpans, formatRemaining } from "./durations";
 import { ingredientBlocks, stepBlocks, toIngredientSections, toInstructionSections } from "./editing";
 import { formatQuantity, parseQuantity, scaleText } from "./fractions";
 import { applyLibrary, emptyQuery, rrf } from "./library";
+import { groupRecipesByPlace, placesForRecipe } from "./globeData";
+import { parseVoiceCommand } from "./handsFree";
+import { matchStepIngredients } from "./stepIngredients";
+import { buildTasteMap } from "./tasteMap";
 import type { Recipe, RecipeDocument } from "./types";
 import { amountAndRest, convertTemps, displayLine } from "./units";
 
@@ -93,10 +97,13 @@ describe("library facets", () => {
     const both = applyLibrary(all, { ...q, selected: { ...q.selected, cuisine: ["Mexican", "Italian"] } }, null);
     expect(both.recipes).toHaveLength(2);
   });
-  it("favorites, never-cooked and ranking", () => {
+  it("favorites, cooked, never-cooked and ranking", () => {
     expect(applyLibrary(all, { ...emptyQuery, favorites: true }, null).recipes.map((r) => r.id)).toEqual(["bb"]);
+    expect(applyLibrary(all, { ...emptyQuery, cooked: true }, null).recipes.map((r) => r.id)).toEqual(["ccc"]);
     expect(applyLibrary(all, { ...emptyQuery, sort: "never-cooked" }, null).recipes.map((r) => r.id)).not.toContain("ccc");
     expect(applyLibrary(all, { ...emptyQuery, sort: "relevance" }, ["ccc", "a"]).recipes.map((r) => r.id)).toEqual(["ccc", "a"]);
+    const withUntagged = [...all, recipe("dddd", { course: ["main"] })];
+    expect(applyLibrary(withUntagged, { ...emptyQuery, sort: "cuisine" }, null).recipes.map((r) => r.id)).toEqual(["bb", "a", "ccc", "dddd"]);
   });
   it("RRF merges lexical and semantic rankings", () => {
     expect(rrf([["a", "b", "c"], ["c", "a"]])[0]).toBe("a");
@@ -114,5 +121,91 @@ describe("diff", () => {
   });
   it("returns one same part for identical text", () => {
     expect(diffWords("Cook until golden.", "Cook until golden.")).toEqual([{ type: "same", text: "Cook until golden." }]);
+  });
+});
+
+describe("stepIngredients", () => {
+  const sections = [
+    {
+      id: "s1",
+      ingredients: [
+        { id: "i1", source_text: "3 tablespoons neutral oil", name: "neutral oil" },
+        { id: "i2", source_text: "4 garlic cloves, minced", name: "garlic" },
+        { id: "i3", source_text: "1 tablespoon grated fresh ginger", name: "fresh ginger" },
+        { id: "i4", source_text: "2 teaspoons garam masala", name: "garam masala" },
+        { id: "i5", source_text: "1 large onion, finely chopped", name: "onion" },
+      ],
+    },
+  ];
+  it("matches ingredients mentioned in a step including plurals", () => {
+    const matched = matchStepIngredients("Stir in the garlic, ginger, and garam masala for 1 minute.", sections);
+    expect(matched.map((i) => i.id)).toEqual(["i2", "i3", "i4"]);
+    const onionStep = matchStepIngredients("Cook the onions in oil until golden.", sections);
+    expect(onionStep.map((i) => i.id)).toEqual(["i1", "i5"]);
+  });
+  it("returns empty when a step mentions no ingredients", () => {
+    expect(matchStepIngredients("Let rest 5 minutes before serving.", sections)).toEqual([]);
+  });
+  it("uses step-specific partial amounts instead of full recipe totals", () => {
+    const batterSections = [
+      {
+        id: "b1",
+        ingredients: [
+          { id: "f1", source_text: "1½ cups all-purpose flour", name: "all-purpose flour" },
+          { id: "s1", source_text: "Kosher salt", name: "kosher salt" },
+          { id: "b1", source_text: "4 tablespoons unsalted butter", name: "unsalted butter" },
+        ],
+      },
+    ];
+    const step1 = matchStepIngredients(
+      "Whisk together 1 cup of the flour and 2 teaspoons salt in a large bowl.",
+      batterSections,
+    );
+    expect(step1.find((i) => i.id === "f1")?.source_text).toBe("1 cup all-purpose flour");
+    expect(step1.find((i) => i.id === "s1")?.source_text).toBe("2 teaspoons Kosher salt");
+
+    const step2 = matchStepIngredients("Dredge the fish in the remaining flour and half the butter.", batterSections);
+    expect(step2.find((i) => i.id === "f1")?.source_text).toBe("Remaining all-purpose flour");
+    expect(step2.find((i) => i.id === "b1")?.source_text).toBe("2 tablespoons unsalted butter");
+  });
+});
+
+describe("globeData", () => {
+  it("maps fusion and multi-cuisine recipes to multiple globe regions", () => {
+    const texMex = recipe("tm", { cuisine: ["Tex-Mex"] });
+    expect(placesForRecipe(texMex).sort()).toEqual(["mexico", "us"]);
+
+    const multi = recipe("m", { cuisine: ["Japanese", "Peruvian"] });
+    expect(placesForRecipe(multi).sort()).toEqual(["japan", "peru"]);
+
+    const chineseAm = recipe("ca", { cuisine: ["Chinese"] }, { title: "Chinese American Kung Pao Chicken" });
+    expect(placesForRecipe(chineseAm).sort()).toEqual(["china", "us"]);
+
+    const untagged = recipe("u", {});
+    const { pins, unmapped } = groupRecipesByPlace([texMex, multi, untagged]);
+    expect(unmapped).toBe(1);
+    expect(pins.map((p) => p.place.id).sort()).toEqual(["japan", "mexico", "peru", "us"]);
+  });
+});
+
+describe("handsFree & tasteMap", () => {
+  it("parses natural kitchen voice commands", () => {
+    expect(parseVoiceCommand("next step please")).toEqual({ type: "next" });
+    expect(parseVoiceCommand("go back")).toEqual({ type: "prev" });
+    expect(parseVoiceCommand("start timer")).toEqual({ type: "timer" });
+    expect(parseVoiceCommand("what do I need")).toEqual({ type: "ingredients" });
+    expect(parseVoiceCommand("what do I need", { hasAssistant: true })).toBeNull();
+    expect(parseVoiceCommand("next step", { hasAssistant: true })).toEqual({ type: "next" });
+    expect(parseVoiceCommand("repeat")).toEqual({ type: "read" });
+    expect(parseVoiceCommand("stop listening")).toEqual({ type: "stop" });
+  });
+
+  it("clusters similar recipes with shared edges on the taste map", () => {
+    const r1 = recipe("r1", { cuisine: ["Chinese"], protein: ["tofu"] });
+    const r2 = recipe("r2", { cuisine: ["Chinese"], protein: ["tofu"] });
+    const r3 = recipe("r3", { cuisine: ["Italian"], protein: ["beef"] });
+    const map = buildTasteMap([r1, r2, r3]);
+    expect(map.nodes).toHaveLength(3);
+    expect(map.edges.some((e) => (e.from === 0 && e.to === 1) || (e.from === 1 && e.to === 0))).toBe(true);
   });
 });

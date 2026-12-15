@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { api, del, post } from "../lib/api";
-import { refreshCatalog } from "../lib/catalog";
-import { linkProps } from "../lib/router";
+import { archiveToastStore, refreshCatalog, removeRecipe } from "../lib/catalog";
+import { linkProps, navigate } from "../lib/router";
 import { closeTab, openTab, useTabs } from "../lib/tabs";
 import type { Recipe } from "../lib/types";
 import styles from "./Recipe.module.css";
@@ -221,6 +221,21 @@ export function RecipeMenu({ recipe, open, onClose, historyCount, onHistory }: {
       .catch(() => setMessage("Couldn't reach the server."));
   }
 
+  async function archive() {
+    if (!confirm(`Remove “${recipe.title}”? You can undo this right away.`)) return;
+    try {
+      await del(`/api/recipes/${recipe.id}`);
+      closeTab(recipe.id);
+      removeRecipe(recipe.id);
+      archiveToastStore.set({ id: recipe.id, title: recipe.title });
+      refreshCatalog();
+      onClose();
+      navigate("/");
+    } catch {
+      setMessage("Couldn't reach the server.");
+    }
+  }
+
   return (
     <dialog
       ref={ref}
@@ -245,6 +260,7 @@ export function RecipeMenu({ recipe, open, onClose, historyCount, onHistory }: {
             </button>
           </li>
           <li><button type="button" onClick={retag}><Icon name="spark" size={20} />Refresh tags and nutrition</button></li>
+          <li><button type="button" onClick={archive}><Icon name="trash" size={20} />Remove recipe</button></li>
         </ul>
         {message && <p className={extra.menuMessage} role="status">{message}</p>}
         <button type="button" className={extra.menuClose} onClick={onClose}>Close</button>

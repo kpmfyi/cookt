@@ -1,7 +1,7 @@
 .page {
-  max-width: 1280px;
+  max-width: 1040px;
   margin: 0 auto;
-  padding: var(--s-3) var(--s-4) var(--s-8);
+  padding: var(--s-4) var(--s-4) var(--s-8);
 }
 
 @media (min-width: 700px) {
@@ -15,35 +15,43 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-2) var(--s-3);
+  gap: var(--s-3);
   padding-bottom: var(--s-4);
+  margin-bottom: var(--s-4);
+  border-bottom: 1px solid var(--rule);
 }
 
 .head h1 {
-  font-size: var(--fs-3);
+  font-size: var(--fs-4);
   font-stretch: var(--title-stretch);
   font-weight: var(--title-weight);
+  letter-spacing: var(--title-tracking);
+  line-height: 1;
 }
 
 .weekNav {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: var(--s-1);
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--panel);
 }
 
 .iconButton {
   display: grid;
   place-items: center;
-  width: var(--tap);
-  height: var(--tap);
+  width: 34px;
+  height: 34px;
   border: 0;
   border-radius: var(--radius-pill);
-  background: var(--chip);
-  color: var(--on-chip);
+  background: var(--bg);
+  color: var(--ink-soft);
 }
 
 .iconButton:hover {
-  background: var(--chip-hover);
+  color: var(--ink);
 }
 
 .range {
@@ -78,6 +86,7 @@
   --rule: var(--panel-rule);
   --chip: var(--bg); /* controls on the card are page-coloured */
   padding: var(--s-3) var(--s-4) var(--s-2);
+  border: 1px solid var(--panel-rule);
   border-radius: var(--radius-l);
   background: var(--panel);
 }
@@ -109,9 +118,10 @@
   font-size: var(--fs-0);
 }
 
-/* today: an ink ring around its card */
+/* today: a warm ember border around its card */
 .today {
-  box-shadow: inset 0 0 0 2px var(--accent);
+  border-color: var(--brand);
+  box-shadow: inset 0 0 0 1px var(--brand);
 }
 
 .date {
@@ -141,6 +151,55 @@
 
 .entry a:hover {
   color: var(--ink-soft);
+}
+
+.entryBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.cuisinePill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: 1px solid var(--c-bd, var(--rule));
+  border-radius: var(--radius-pill);
+  background: var(--c-bg, var(--bg));
+  color: var(--c-ink, var(--ink-soft));
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.cuisineDot {
+  width: 5px;
+  height: 5px;
+  border-radius: var(--radius-pill);
+  background: var(--c-dot, var(--ink-soft));
+}
+
+[data-region="east"]  { --c-dot: var(--c-east-dot);  --c-bg: var(--c-east-bg);  --c-ink: var(--c-east-ink);  --c-bd: var(--c-east-bd); }
+[data-region="sea"]   { --c-dot: var(--c-sea-dot);   --c-bg: var(--c-sea-bg);   --c-ink: var(--c-sea-ink);   --c-bd: var(--c-sea-bd); }
+[data-region="south"] { --c-dot: var(--c-south-dot); --c-bg: var(--c-south-bg); --c-ink: var(--c-south-ink); --c-bd: var(--c-south-bd); }
+[data-region="med"]   { --c-dot: var(--c-med-dot);   --c-bg: var(--c-med-bg);   --c-ink: var(--c-med-ink);   --c-bd: var(--c-med-bd); }
+[data-region="lat"]   { --c-dot: var(--c-lat-dot);   --c-bg: var(--c-lat-bg);   --c-ink: var(--c-lat-ink);   --c-bd: var(--c-lat-bd); }
+[data-region="west"]  { --c-dot: var(--c-west-dot);  --c-bg: var(--c-west-bg);  --c-ink: var(--c-west-ink);  --c-bd: var(--c-west-bd); }
+
+.cookedPill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--cooked-bd);
+  border-radius: var(--radius-pill);
+  background: var(--cooked-bg);
+  color: var(--cooked-ink);
+  font-size: 0.7rem;
+  font-weight: 600;
 }
 
 

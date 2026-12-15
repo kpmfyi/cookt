@@ -21,6 +21,7 @@ const NAV: NavItem[] = [
   { to: "/plan", label: "Plan", icon: "calendar" },
   { to: "/inbox", label: "Add", icon: "plus" },
   { to: "/shop", label: "Shop", icon: "cart" },
+  { to: "/settings", label: "Settings", icon: "settings" },
 ];
 
 function route(path: string) {
@@ -36,7 +37,7 @@ function route(path: string) {
   if (path.startsWith("/review")) return { page: <Review />, chrome: true };
   if (path.startsWith("/plan")) return { page: <Plan />, chrome: true };
   if (path.startsWith("/shop")) return { page: <Shopping />, chrome: true };
-  if (path.startsWith("/more")) return { page: <Settings />, chrome: true };
+  if (path.startsWith("/settings") || path.startsWith("/more")) return { page: <Settings />, chrome: true };
   return { page: <Library />, chrome: true };
 }
 

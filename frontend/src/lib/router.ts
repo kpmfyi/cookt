@@ -1,5 +1,24 @@
 // History-API router: a path store + link helper. Routes are matched in App.tsx.
+import { flushSync } from "react-dom";
 import { createStore, useStore } from "./store";
+
+type ViewTransitionDoc = Document & {
+  startViewTransition?: (cb: () => void) => { finished: Promise<void> };
+};
+
+function withViewTransition(fn: () => void): void {
+  const doc = document as ViewTransitionDoc;
+  if (
+    typeof doc.startViewTransition !== "function" ||
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  ) {
+    fn();
+    return;
+  }
+  doc.startViewTransition(() => {
+    flushSync(fn);
+  });
+}
 
 const location = createStore(window.location.pathname + window.location.search);
 
@@ -20,8 +39,10 @@ function leave(): void {
 
 window.addEventListener("popstate", () => {
   leave();
-  location.set(window.location.pathname + window.location.search);
-  window.scrollTo(0, 0);
+  withViewTransition(() => {
+    location.set(window.location.pathname + window.location.search);
+    window.scrollTo(0, 0);
+  });
 });
 
 export function navigate(to: string, options: { replace?: boolean } = {}): void {
@@ -30,8 +51,10 @@ export function navigate(to: string, options: { replace?: boolean } = {}): void 
   // Each entry records the in-app path it was opened from, so back() knows when history.back() is safe.
   if (options.replace) history.replaceState({ from: history.state?.from ?? null }, "", to);
   else history.pushState({ from: location.get() }, "", to);
-  location.set(to);
-  if (!options.replace) window.scrollTo(0, 0);
+  withViewTransition(() => {
+    location.set(to);
+    if (!options.replace) window.scrollTo(0, 0);
+  });
 }
 
 /** Go to `fallback` the way a back button should: pop history when that is where we came from (so the

@@ -104,6 +104,38 @@
   font-weight: 600;
 }
 
+.voicePills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.voiceChip {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink-soft);
+  font-size: var(--fs--1);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+
+.voiceChip:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.voiceChip[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
 .toggle {
   display: flex;
   align-items: center;

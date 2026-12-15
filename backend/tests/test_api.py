@@ -318,3 +318,121 @@ def test_optional_pin_gate(client, monkeypatch):
     r = client.post("/pin", data={"pin": "4321"}, follow_redirects=False)
     assert r.status_code == 303
     assert client.get("/api/catalog").status_code == 200  # cookie now set
+
+
+def test_archive_and_restore_recipe(client):
+    assert [r["id"] for r in client.get("/api/catalog").json()["recipes"]] == ["r1"]
+    res = client.delete("/api/recipes/weeknight-chili")
+    assert res.status_code == 200
+    assert res.json() == {"ok": True, "id": "r1"}
+    assert client.get("/api/catalog").json()["recipes"] == []
+    assert client.get("/api/recipes/r1").status_code == 404
+
+    restored = client.post("/api/recipes/r1/restore")
+    assert restored.status_code == 200
+    assert restored.json() == {"ok": True, "id": "r1"}
+    assert [r["id"] for r in client.get("/api/catalog").json()["recipes"]] == ["r1"]
+    assert client.post("/api/recipes/missing/restore").status_code == 404
+
+
+def test_inbox_live_duplicate_detection(client):
+    from cookt import db, imports
+
+    conn = db.connect()
+    # Add a second existing recipe so we can test title containment & variant matching
+    banana_doc = {
+        "schema_version": 2,
+        "title": "Banana Bread",
+        "notes": [],
+        "ingredient_sections": [
+            {
+                "id": "ing1",
+                "heading": None,
+                "ingredients": [
+                    {"id": "b1", "source_text": "3 ripe bananas"},
+                    {"id": "b2", "source_text": "2 cups flour"},
+                    {"id": "b3", "source_text": "1/2 cup butter"},
+                    {"id": "b4", "source_text": "2 eggs"},
+                ],
+            }
+        ],
+        "instruction_sections": [{"id": "ins1", "heading": None, "steps": [{"id": "s1", "text": "Bake."}]}],
+    }
+    now = db.now()
+    conn.execute(
+        "INSERT INTO recipes(id, slug, title, document, servings, origin, created_at, updated_at) "
+        "VALUES ('r2', 'banana-bread', 'Banana Bread', ?, 8, 'test', ?, ?)",
+        (json.dumps(banana_doc), now, now),
+    )
+    # Queue an inbox item with a variant title and empty stored duplicate_of
+    variant_draft = {
+        "document": {
+            **banana_doc,
+            "title": "Brown Butter Banana Bread",
+            "ingredient_sections": [
+                {
+                    "id": "ing1",
+                    "heading": None,
+                    "ingredients": [{"id": "x1", "source_text": "3 bananas"}, {"id": "x2", "source_text": "1 cup oat flour"}],
+                }
+            ],
+        },
+        "method": "json-ld",
+        "source_site": "example.com",
+    }
+    # Queue an inbox item with a different title but high ingredient overlap with Chili (r1)
+    same_ings_draft = {
+        "document": {
+            **DOC,
+            "title": "Hearty Texas Beef Stew",
+        },
+        "method": "json-ld",
+        "source_site": "example.com",
+    }
+    imports.create(
+        conn, "url", {"url": "https://example.com/1"}, status="ready", draft=variant_draft
+    )
+    imports.create(
+        conn, "url", {"url": "https://example.com/2"}, status="ready", draft=same_ings_draft
+    )
+    conn.close()
+
+    items = client.get("/api/inbox").json()["items"]
+    by_title = {item["draft"]["document"]["title"]: item for item in items}
+    assert by_title["Brown Butter Banana Bread"]["duplicates"][0]["recipe_id"] == "r2"
+    assert "title" in by_title["Brown Butter Banana Bread"]["duplicates"][0]["reason"]
+    assert by_title["Hearty Texas Beef Stew"]["duplicates"][0]["recipe_id"] == "r1"
+    assert "same ingredients" in by_title["Hearty Texas Beef Stew"]["duplicates"][0]["reason"]
+
+
+def test_voice_status_and_helpers(client):
+    from cookt.api.voice import (
+        available_tts_voices,
+        clean_spoken_answer,
+        format_recipe_for_assistant,
+    )
+
+    status = client.get("/api/voice/status").json()
+    assert status["local_tts"] is False
+    assert status["tts_voices"] == []
+    assert status["cook_assistant"] is False
+    assert client.post("/api/voice/speak", json={"text": "Hello"}).status_code == 503
+    assert (
+        client.post(
+            "/api/voice/ask",
+            json={"recipe_key": "weeknight-chili", "question": "How long to simmer?"},
+        ).status_code
+        == 503
+    )
+
+    assert "af_heart" in available_tts_voices("mlx-community/Kokoro-82M-bf16", "af_heart")
+    assert "Ryan" in available_tts_voices("Qwen3-TTS-0.6B-CustomVoice-6bit", "Ryan")
+    assert clean_spoken_answer("<think>hmm</think> **Heat** to `350°F`.") == "Heat to 350°F."
+
+    ctx = format_recipe_for_assistant(
+        {"title": "Weeknight Chili", "servings": 4, "document": DOC},
+        step_index=0,
+        scale=2.0,
+    )
+    assert "Servings: 8 (scaled 2x from 4)" in ctx
+    assert "Step 1 [CURRENT STEP]:" in ctx
