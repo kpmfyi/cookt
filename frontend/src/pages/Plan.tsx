@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Icon } from "../components/Icon";
-import { DishMarks } from "../components/Marks";
 import { useCatalog } from "../lib/catalog";
+import { cuisineRegion } from "../lib/globeData";
 import { RecipePicker } from "../components/RecipePicker";
 import { Ticket } from "../components/Ticket";
 import { api, del, post } from "../lib/api";
@@ -110,10 +110,23 @@ export function Plan() {
               <ul className={styles.entries}>
                 {mine.map((entry) => {
                   const servings = entry.servings ?? entry.recipe_servings ?? 4;
+                  const rec = byId.get(entry.recipe_id);
+                  const cuisine = rec?.tags.cuisine?.[0];
+                  const region = cuisineRegion(cuisine);
                   return (
                     <li key={entry.id} className={styles.entry} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.id)}>
                       <a {...linkProps(`/r/${entry.slug}`)}>{entry.title}</a>
-                      {byId.get(entry.recipe_id) && <DishMarks tags={byId.get(entry.recipe_id)!.tags} />}
+                      {(cuisine || rec?.cooked) && (
+                        <div className={styles.entryBadges}>
+                          {cuisine && (
+                            <span className={styles.cuisinePill} data-region={region}>
+                              <span className={styles.cuisineDot} aria-hidden="true" />
+                              {cuisine.charAt(0).toUpperCase() + cuisine.slice(1)}
+                            </span>
+                          )}
+                          {rec?.cooked && <span className={styles.cookedPill}><Icon name="check" size={10} /> Cooked</span>}
+                        </div>
+                      )}
                       <div className={styles.entryTools}>
                         <button type="button" onClick={() => setServings(entry, Math.max(1, servings - 1))} aria-label="Fewer servings">−</button>
                         <span className={styles.servings}>{servings} serv.</span>

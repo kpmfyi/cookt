@@ -88,6 +88,79 @@
   font-variant-numeric: tabular-nums;
 }
 
+.voiceBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 40px;
+  height: 40px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink-soft);
+  font-size: var(--fs--1);
+  font-weight: 600;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+
+.voiceBtn:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.voiceBtn[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+}
+
+.voiceLabel {
+  display: none;
+}
+
+@media (min-width: 700px) {
+  .voiceLabel {
+    display: inline;
+  }
+}
+
+.voiceBanner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 6px var(--s-3);
+  background: var(--panel);
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+}
+
+.voiceBanner[data-active] {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+}
+
+.voiceDot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+  animation: voicePulse 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes voicePulse {
+  to {
+    opacity: 0.25;
+  }
+}
+
 .mise[aria-expanded="true"] {
   background: var(--accent);
   color: var(--on-accent);
@@ -240,6 +313,58 @@
   padding-bottom: 4px;
   font-size: var(--fs--1);
   color: var(--ink-soft);
+}
+
+.stepIngs {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  margin-bottom: var(--s-4);
+  padding: var(--s-3);
+  border-radius: var(--radius-m);
+  background: var(--bg);
+}
+
+.stepIngLabel {
+  font-size: var(--fs--2);
+  font-weight: 600;
+  color: var(--ink-soft);
+}
+
+.stepIngChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.stepIngChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 36px;
+  padding: 6px var(--s-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--fs--1);
+  line-height: 1.25;
+  text-align: left;
+  transition: opacity 120ms, background 120ms;
+}
+
+.stepIngChip:hover {
+  background: var(--chip-hover);
+}
+
+.stepIngChip b {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.stepIngDone {
+  opacity: 0.42;
+  text-decoration: line-through;
 }
 
 .text {

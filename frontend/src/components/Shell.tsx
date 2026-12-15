@@ -15,17 +15,21 @@ export function Shell({ path, nav, children }: { path: string; nav: NavItem[]; c
   return (
     <div className={styles.shell} data-docked={docked || undefined}>
       <nav className={styles.tabbar} aria-label="Main">
-        <a className={styles.wordmark} {...linkProps("/")}>cookt</a>
-        {nav.map((item) => (
-          <a key={item.to} className={styles.tab} aria-current={current(item.to) ? "page" : undefined} {...linkProps(item.to)}>
-            <Icon name={item.icon} size={22} />
-            <span>
-              {item.label}
-              {item.badge ? <span className={styles.badge}>{item.badge}</span> : null}
-            </span>
-          </a>
-        ))}
-        <span className={styles.person}><PersonPicker variant="bar" /></span>
+        <div className={styles.tabbarInner}>
+          <a className={styles.wordmark} {...linkProps("/")}>cookt</a>
+          <div className={styles.navLinks}>
+            {nav.map((item) => (
+              <a key={item.to} className={styles.tab} aria-current={current(item.to) ? "page" : undefined} {...linkProps(item.to)}>
+                <Icon name={item.icon} size={20} />
+                <span>
+                  {item.label}
+                  {item.badge ? <span className={styles.badge}>{item.badge}</span> : null}
+                </span>
+              </a>
+            ))}
+          </div>
+          <span className={styles.person}><PersonPicker variant="bar" /></span>
+        </div>
       </nav>
       <RecipeTabs />
       <main className={styles.main}>{children}</main>

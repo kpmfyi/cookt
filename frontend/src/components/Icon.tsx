@@ -34,6 +34,18 @@ const PATHS: Record<string, string> = {
   pin: "M9 3h6l-1 7 4 4H6l4-4-1-7ZM12 14v7",
   bell: "M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17ZM10 21h4",
   store: "M4 10h16v10H4zM3 10l2-6h14l2 6M9 20v-5h6v5",
+  grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  list: "M4 7h16M4 12h16M4 17h16",
+  globe: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18ZM3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18",
+  chevronDown: "M6 9l6 6 6-6",
+  bowl: "M4 12h16v1a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7v-1ZM9 6c0 1.4-1 1.8-1 3M15 6c0 1.4-1 1.8-1 3",
+  plate: "M12 19a7 7 0 1 0 0-14 7 7 0 0 0 0 14ZM12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+  leaf: "M5 19c2-9 8-14 14-14 0 6-5 12-14 14ZM5 19l6-6",
+  cake: "M4 13h16v6H4v-6ZM7 13v-3a5 5 0 0 1 10 0v3M12 5V3",
+  mug: "M5 8h11v8a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4V8ZM16 10h2a2 2 0 0 1 0 4h-2",
+  mic: "M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3ZM19 11a7 7 0 0 1-14 0M12 18v3M8 21h8",
+  volume: "M11 5L6 9H3v6h3l5 4V5ZM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13",
+  constellation: "M5 7a2 2 0 1 0 0 .01M19 6a2 2 0 1 0 0 .01M12 13a2.5 2.5 0 1 0 0 .01M6 18a2 2 0 1 0 0 .01M18 18a2 2 0 1 0 0 .01M6.8 8.2l3.4 3.4M17.2 7.4l-3.6 4.1M7.6 16.8l2.8-2.4M16.4 16.8l-2.8-2.4",
 };
 
 /* Icons whose shape is only dots need a heavier pen to read at 22px. */

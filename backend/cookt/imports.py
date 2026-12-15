@@ -235,6 +235,49 @@ def _norm_title(title: str) -> str:
     return " ".join(_WORDS.findall(title.lower()))
 
 
+_TITLE_FILLER = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "authentic",
+        "best",
+        "classic",
+        "easy",
+        "favorite",
+        "for",
+        "from",
+        "homemade",
+        "in",
+        "instant",
+        "my",
+        "of",
+        "one",
+        "our",
+        "perfect",
+        "pot",
+        "quick",
+        "recipe",
+        "recipes",
+        "simple",
+        "slow",
+        "cooker",
+        "style",
+        "the",
+        "traditional",
+        "ultimate",
+        "weeknight",
+        "with",
+    }
+)
+
+
+def _core_tokens(norm_title: str) -> set[str]:
+    tokens = [w for w in norm_title.split() if len(w) >= 2 and w not in _TITLE_FILLER]
+    # Simple singularization so "taco"/"tacos" and "cookie"/"cookies" match
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in tokens}
+
+
 def _ingredient_set(document: dict[str, Any]) -> set[str]:
     from .planning import ingredient_key
 
@@ -245,43 +288,238 @@ def _ingredient_set(document: dict[str, Any]) -> set[str]:
     } - {""}
 
 
-def find_duplicates(conn: sqlite3.Connection, draft: dict[str, Any]) -> list[dict[str, Any]]:
-    """Canonical URL, then title similarity, then ingredient-set similarity."""
+def build_recipe_index(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+    """Pre-load live recipes once so duplicate checks and fit scoring across a whole inbox page stay fast."""
+    cooks = {
+        r["recipe_id"]: r["n"]
+        for r in conn.execute("SELECT recipe_id, COUNT(*) AS n FROM cook_log GROUP BY recipe_id")
+    }
+    favs = {r["recipe_id"] for r in conn.execute("SELECT DISTINCT recipe_id FROM favorites")}
+    index = []
+    for row in conn.execute(
+        "SELECT id, title, canonical_url, source_site, source_author, document FROM recipes WHERE archived_at IS NULL"
+    ):
+        norm = _norm_title(row["title"])
+        index.append(
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "canonical_url": row["canonical_url"],
+                "source_site": (row["source_site"] or "").lower(),
+                "source_author": (row["source_author"] or "").lower(),
+                "norm": norm,
+                "tokens": _core_tokens(norm),
+                "ingredients": _ingredient_set(db.loads(row["document"])),
+                "cooked": cooks.get(row["id"], 0),
+                "favorite": row["id"] in favs,
+            }
+        )
+    return index
+
+
+_SUB_RECIPE_HINTS = (
+    "sauce",
+    "dressing",
+    "vinaigrette",
+    "mayonnaise",
+    "mayo",
+    "stock",
+    "broth",
+    "glaze",
+    "oil",
+    "butter",
+    "paste",
+    "crouton",
+    "pickle",
+    "marinade",
+    "rub",
+    "seasoning",
+    "syrup",
+    "gravy",
+    "salsa",
+    "chimichurri",
+    "aioli",
+    "crust",
+    "dough",
+)
+
+
+def build_taste_profile(index: list[dict[str, Any]]) -> dict[str, Any]:
+    """Derive ingredient, source, and author affinities from the household's saved catalog."""
+    ing_weights: dict[str, float] = {}
+    site_counts: dict[str, float] = {}
+    author_counts: dict[str, float] = {}
+    total_w = 0.0
+    for entry in index:
+        w = 1.0 + (1.5 if entry["cooked"] else 0.0) + (1.0 if entry["favorite"] else 0.0)
+        total_w += w
+        for ing in entry["ingredients"]:
+            ing_weights[ing] = ing_weights.get(ing, 0.0) + w
+        if entry["source_site"]:
+            site_counts[entry["source_site"]] = site_counts.get(entry["source_site"], 0.0) + w
+        if entry["source_author"]:
+            author_counts[entry["source_author"]] = author_counts.get(entry["source_author"], 0.0) + w
+    return {
+        "ing_weights": ing_weights,
+        "site_counts": site_counts,
+        "author_counts": author_counts,
+        "total_w": max(1.0, total_w),
+    }
+
+
+def score_inbox_item(
+    item: dict[str, Any],
+    profile: dict[str, Any],
+) -> tuple[int, str]:
+    """Score a queued inbox item (0–100) by how well it fits & complements the saved catalog."""
+    draft = item.get("draft")
+    if item.get("status") == "failed":
+        return (5, "Failed import")
+    if not draft or not draft.get("document"):
+        return (20, "Extracting")
+
+    doc = draft["document"]
+    title = (doc.get("title") or "").strip()
+    title_l = title.lower()
+    ings = _ingredient_set(doc)
+    ing_count = sum(len(s.get("ingredients", [])) for s in doc.get("ingredient_sections", []))
+    step_count = sum(len(s.get("steps", [])) for s in doc.get("instruction_sections", []))
+
+    reasons: list[str] = []
+    score = 35.0
+
+    # 1. Pantry & flavor affinity against saved catalog (0–28 pts)
+    ing_weights: dict[str, float] = profile["ing_weights"]
+    if ings and ing_weights:
+        matched = [ing for ing in ings if ing in ing_weights]
+        overlap_ratio = len(matched) / len(ings)
+        # Weighted familiarity (capped so pantry staples don't swamp specialty matches)
+        familiarity = sum(min(6.0, ing_weights[i]) for i in matched) / (len(ings) * 4.5)
+        pantry_pts = min(28.0, overlap_ratio * 16.0 + familiarity * 14.0)
+        score += pantry_pts
+        if overlap_ratio >= 0.65:
+            reasons.append("strong pantry fit")
+        elif overlap_ratio >= 0.45:
+            reasons.append("fits your pantry")
+
+    # 2. Trusted source / author affinity derived from catalog (0–20 pts)
+    site = (draft.get("source_site") or "").lower()
+    author = (draft.get("source_author") or "").lower()
+    site_w = profile["site_counts"].get(site, 0.0)
+    author_w = profile["author_counts"].get(author, 0.0)
+    is_kenji = any(
+        k in f"{site} {author}"
+        for k in ("seriouseats", "serious eats", "kenji", "lopez-alt", "lópez-alt", "the wok", "the food lab")
+    )
+    if is_kenji or site_w >= 5 or author_w >= 5:
+        score += 18.0
+        reasons.append("favorite source")
+    elif site_w >= 1 or author_w >= 1:
+        score += 10.0
+        reasons.append("known source")
+
+    # 3. Dish completeness & weeknight value vs tiny sub-components (-12 to +14 pts)
+    is_sub = (ing_count <= 4 and step_count <= 2) or (
+        ing_count <= 6 and any(h in title_l for h in _SUB_RECIPE_HINTS)
+    )
+    if is_sub:
+        score -= 12.0
+        reasons.append("component / sauce")
+    elif 5 <= ing_count <= 18 and step_count >= 3:
+        score += 10.0
+
+    total_min = draft.get("total_minutes")
+    if isinstance(total_min, (int, float)) and 10 <= total_min <= 45 and not is_sub:
+        score += 5.0
+        reasons.append(f"{int(total_min)} min")
+
+    if draft.get("image_urls") or (item.get("input") or {}).get("images"):
+        score += 4.0
+
+    # 4. Penalties for duplicates or uncertain OCR
+    if item.get("duplicates"):
+        score -= 35.0
+        reasons = ["possible duplicate"]
+    elif draft.get("uncertain_lines"):
+        score -= 12.0
+        reasons.append("needs review")
+
+    final = max(1, min(99, round(score)))
+    label = " · ".join(reasons[:2]) if reasons else "new dish"
+    return (final, label)
+
+
+def find_duplicates(
+    conn: sqlite3.Connection,
+    draft: dict[str, Any],
+    *,
+    index: list[dict[str, Any]] | None = None,
+) -> list[dict[str, Any]]:
+    """Canonical URL, title similarity/containment, and ingredient-set similarity."""
+    recipes_index = index if index is not None else build_recipe_index(conn)
     out: dict[str, dict[str, Any]] = {}
     canonical = draft.get("canonical_url")
-    if canonical:
-        for row in conn.execute(
-            "SELECT id, title FROM recipes WHERE canonical_url = ? AND archived_at IS NULL",
-            (canonical,),
-        ):
-            out[row["id"]] = {
-                "recipe_id": row["id"],
-                "title": row["title"],
+    title = _norm_title(draft["document"]["title"])
+    tokens = _core_tokens(title)
+    ingredients = _ingredient_set(draft["document"])
+
+    for entry in recipes_index:
+        rid = entry["id"]
+        if canonical and entry["canonical_url"] and entry["canonical_url"] == canonical:
+            out[rid] = {
+                "recipe_id": rid,
+                "title": entry["title"],
                 "reason": "same URL",
                 "score": 1.0,
             }
-    title = _norm_title(draft["document"]["title"])
-    ingredients = _ingredient_set(draft["document"])
-    for row in conn.execute("SELECT id, title, document FROM recipes WHERE archived_at IS NULL"):
-        if row["id"] in out:
             continue
-        ratio = SequenceMatcher(None, title, _norm_title(row["title"])).ratio()
-        if ratio < 0.6:
-            continue
-        other = _ingredient_set(db.loads(row["document"]))
-        jaccard = len(ingredients & other) / max(1, len(ingredients | other))
-        if ratio >= 0.9 or (ratio >= 0.6 and jaccard >= 0.6):
+
+        other_norm = entry["norm"]
+        other_tokens = entry["tokens"]
+        ratio = SequenceMatcher(None, title, other_norm).ratio() if (title and other_norm) else 0.0
+        shared_tokens = tokens & other_tokens
+        token_jaccard = len(shared_tokens) / max(1, len(tokens | other_tokens))
+        contained = (
+            len(tokens) >= 2
+            and len(other_tokens) >= 2
+            and (tokens <= other_tokens or other_tokens <= tokens)
+        )
+        same_core = bool(tokens) and tokens == other_tokens
+
+        other_ings = entry["ingredients"]
+        ing_jaccard = (
+            len(ingredients & other_ings) / max(1, len(ingredients | other_ings))
+            if (ingredients and other_ings)
+            else 0.0
+        )
+
+        reason: str | None = None
+        score = 0.0
+        if ratio >= 0.9 or same_core:
+            reason = "same title"
+            score = max(ratio, 0.95)
+        elif ratio >= 0.8 or contained or (len(shared_tokens) >= 2 and token_jaccard >= 0.65):
             reason = (
-                "same title"
-                if ratio >= 0.9
-                else f"similar title, {round(jaccard * 100)}% same ingredients"
+                f"similar title, {round(ing_jaccard * 100)}% same ingredients"
+                if ing_jaccard >= 0.4
+                else "similar title"
             )
-            out[row["id"]] = {
-                "recipe_id": row["id"],
-                "title": row["title"],
+            score = max(ratio, token_jaccard, 0.82 if contained else 0.0)
+        elif ratio >= 0.55 and ing_jaccard >= 0.45:
+            reason = f"similar title, {round(ing_jaccard * 100)}% same ingredients"
+            score = max(ratio, ing_jaccard)
+        elif len(ingredients) >= 4 and len(other_ings) >= 4 and ing_jaccard >= 0.65:
+            reason = f"{round(ing_jaccard * 100)}% same ingredients"
+            score = ing_jaccard
+
+        if reason:
+            out[rid] = {
+                "recipe_id": rid,
+                "title": entry["title"],
                 "reason": reason,
-                "score": round(max(ratio, jaccard), 3),
+                "score": round(score, 3),
             }
+
     return sorted(out.values(), key=lambda d: -d["score"])[:5]
 
 

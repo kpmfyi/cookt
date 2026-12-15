@@ -1,11 +1,14 @@
-import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { FacetPanel } from "../components/FacetBar";
+const CuisineGlobe = lazy(() => import("../components/CuisineGlobe").then((m) => ({ default: m.CuisineGlobe })));
+const TasteMap = lazy(() => import("../components/TasteMap").then((m) => ({ default: m.TasteMap })));
 import { Icon } from "../components/Icon";
 import { PersonPicker } from "../components/PersonPicker";
-import { api } from "../lib/api";
-import { searchIds, useCatalog } from "../lib/catalog";
+import { api, post } from "../lib/api";
+import { archiveToastStore, refreshCatalog, searchIds, useCatalog } from "../lib/catalog";
 import { formatMinutes } from "../lib/durations";
-import { applyLibrary, emptyQuery, type Facet, libraryStore, rrf, type Sort } from "../lib/library";
+import { cuisineRegion } from "../lib/globeData";
+import { applyLibrary, emptyQuery, FACETS, type Facet, libraryStore, type LibraryView, rrf, type Sort } from "../lib/library";
 import { linkProps, onLeave } from "../lib/router";
 import { useStore } from "../lib/store";
 import type { Recipe } from "../lib/types";
@@ -27,6 +30,7 @@ const kept = {
 const SORTS: [Sort, string][] = [
   ["relevance", "Best match"],
   ["az", "A to Z"],
+  ["cuisine", "Cuisine"],
   ["recent", "Newest first"],
   ["last-cooked", "Recently cooked"],
   ["never-cooked", "Never cooked"],
@@ -40,6 +44,10 @@ function groupOf(recipe: Recipe, sort: Sort): string | null {
   if (sort === "az" || sort === "never-cooked") {
     const first = recipe.title.replace(/^[^\p{L}\p{N}]+/u, "").charAt(0).toUpperCase();
     return /\p{L}/u.test(first) ? first : "#";
+  }
+  if (sort === "cuisine") {
+    const c = recipe.tags.cuisine?.[0];
+    return c ? cap(c) : "Other";
   }
   if (sort === "recent") return `Added ${new Date(recipe.created_at).toLocaleDateString(undefined, MONTH)}`;
   if (sort === "last-cooked") {
@@ -83,16 +91,32 @@ function useSemantic(query: string): { ids: string[]; related: Set<string> } | n
   return result && result.q === query.trim() ? result : null;
 }
 
-/** The row's words: how long. What kind of dish it is comes from the marks. */
-function metaBits(recipe: Recipe): string[] {
-  return [formatMinutes(recipe.total_minutes ?? ((recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0) || null))].filter(
-    (bit): bit is string => Boolean(bit),
-  );
+function cap(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1);
+}
+
+function recipeTime(recipe: Recipe): string | null {
+  return formatMinutes(recipe.total_minutes ?? ((recipe.prep_minutes ?? 0) + (recipe.cook_minutes ?? 0) || null));
+}
+
+function courseGlyph(course: string | undefined): string {
+  const c = (course ?? "").toLowerCase();
+  if (c.includes("soup")) return "bowl";
+  if (c.includes("salad")) return "leaf";
+  if (c.includes("dessert") || c.includes("bread") || c.includes("breakfast")) return "cake";
+  if (c.includes("drink")) return "mug";
+  return "plate";
+}
+
+function cookedBadge(recipe: Recipe, sort: Sort): string | null {
+  if (!recipe.cooked || sort === "last-cooked") return null;
+  return recipe.cooked.count > 1 ? `Cooked ${recipe.cooked.count}×` : "Cooked";
 }
 
 export function Library() {
   const state = useCatalog();
   const query = useStore(libraryStore);
+  const archived = useStore(archiveToastStore);
   const [text, setText] = useState(query.q);
   const [filtersOpen, setFiltersOpen] = useState(kept.filtersOpen);
   const deferred = useDeferredValue(text);
@@ -119,8 +143,10 @@ export function Library() {
   }, [lexical, semantic]);
 
   const effective = { ...query, sort: deferred.trim() ? query.sort : query.sort === "relevance" ? "recent" : query.sort } as typeof query;
-  const result = useMemo(() => applyLibrary(recipes, effective, ranked), [recipes, ranked, effective.selected, effective.favorites, effective.sort]);
+  const result = useMemo(() => applyLibrary(recipes, effective, ranked), [recipes, ranked, effective.selected, effective.favorites, effective.cooked, effective.sort]);
   const lexicalSet = useMemo(() => new Set(lexical ?? []), [lexical]);
+  const view: LibraryView =
+    query.view === "grid" || query.view === "globe" || query.view === "map" ? query.view : "list";
 
   const setQuery = (patch: Partial<typeof query>) => libraryStore.set({ ...libraryStore.get(), ...patch });
   const toggle = (facet: Facet, value: string) => {
@@ -145,7 +171,7 @@ export function Library() {
     // A new search, filter or sort starts from the top rows; arriving back on the list doesn't.
     if (firstRun.current) firstRun.current = false;
     else setShown(PAGE);
-  }, [ranked, query.selected, query.favorites, query.sort]);
+  }, [ranked, query.selected, query.favorites, query.cooked, query.sort]);
   useEffect(() => {
     kept.shown = shown;
     kept.filtersOpen = filtersOpen;
@@ -200,8 +226,20 @@ export function Library() {
     return () => observer.disconnect();
   }, [shown, result.recipes.length]);
 
-  const selectedValues = Object.values(query.selected).flat();
-  const filtersActive = query.favorites || selectedValues.length > 0;
+  const selectedPairs: { facet: Facet; value: string }[] = FACETS.flatMap((facet) =>
+    query.selected[facet].map((value) => ({ facet, value })),
+  );
+  // Cuisine has its own dedicated dropdown pill, so drawer badge & extra chips only track non-cuisine facets.
+  const otherSelectedPairs = selectedPairs.filter((p) => p.facet !== "cuisine");
+  const filtersActive = query.favorites || Boolean(query.cooked) || selectedPairs.length > 0;
+
+  async function undoArchive() {
+    if (!archived) return;
+    const { id } = archived;
+    archiveToastStore.set(null);
+    await post(`/api/recipes/${id}/restore`, {}).catch(() => undefined);
+    refreshCatalog();
+  }
 
   if (state.status === "loading") return <p className={styles.skeleton}>Loading recipes…</p>;
   if (state.status === "error") {
@@ -214,71 +252,199 @@ export function Library() {
   }
 
   return (
-    <div className={styles.page}>
-      <header ref={headRef} className={styles.head}>
-        <div className={styles.searchRow}>
-          <label className={styles.search}>
-            <span className="visually-hidden">Search recipes</span>
-            <span className={styles.searchIcon}><Icon name="search" size={18} /></span>
-            <input
-              ref={inputRef}
-              type="search"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              autoCorrect="off"
-              spellCheck={false}
-              placeholder={`Search ${recipes.length} recipes`}
-              value={text}
-              onChange={(e) => onText(e.target.value)}
-            />
-            {text && (
-              <button type="button" className={styles.clear} onClick={() => onText("")} aria-label="Clear search">
-                <Icon name="close" size={18} />
-              </button>
-            )}
-          </label>
+    <div className={styles.page} data-view={view}>
+      {archived && (
+        <div className={styles.undoToast} role="status">
+          <span>Removed “{archived.title}”.</span>
+          <div className={styles.undoActions}>
+            <button type="button" className={styles.undoButton} onClick={undoArchive}>
+              <Icon name="undo" size={16} /> Undo
+            </button>
+            <button type="button" className={styles.dismissButton} onClick={() => archiveToastStore.set(null)} aria-label="Dismiss">
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+      <div className={styles.titleBar}>
+        <div className={styles.titleGroup}>
+          <h1 className={styles.pageTitle}>Recipes</h1>
+          <span className={styles.countBadge} aria-live="polite">
+            {filtersActive || text.trim() ? `${result.recipes.length} of ${result.total}` : result.total}
+          </span>
+        </div>
+        <div className={styles.titleRight}>
+          <div className={styles.viewToggle} role="group" aria-label="Layout">
+            <button
+              type="button"
+              className={styles.viewBtn}
+              aria-pressed={view === "list"}
+              aria-label="List view"
+              onClick={() => setQuery({ view: "list" })}
+            >
+              <Icon name="list" size={16} />
+            </button>
+            <button
+              type="button"
+              className={styles.viewBtn}
+              aria-pressed={view === "grid"}
+              aria-label="Photo grid view"
+              title="Photo grid"
+              onClick={() => setQuery({ view: "grid" })}
+            >
+              <Icon name="grid" size={16} />
+            </button>
+            <button
+              type="button"
+              className={styles.viewBtn}
+              aria-pressed={view === "globe"}
+              aria-label="3D Globe view"
+              title="3D World Globe"
+              onClick={() => setQuery({ view: "globe" })}
+            >
+              <Icon name="globe" size={16} />
+            </button>
+            <button
+              type="button"
+              className={styles.viewBtn}
+              aria-pressed={view === "map"}
+              aria-label="Taste Map view"
+              title="Interactive Taste Map"
+              onClick={() => setQuery({ view: "map" })}
+            >
+              <Icon name="constellation" size={16} />
+            </button>
+          </div>
           <span className={styles.phoneOnly}><PersonPicker variant="compact" /></span>
         </div>
-        <div className={styles.tools}>
-          <button
-            type="button"
-            className={styles.tool}
-            aria-pressed={query.favorites}
-            onClick={() => setQuery({ favorites: !query.favorites })}
-          >
-            <Icon name="heart" size={16} filled={query.favorites} /> Favorites
-          </button>
-          <button
-            type="button"
-            className={styles.tool}
-            aria-pressed={selectedValues.length > 0}
-            aria-expanded={filtersOpen}
-            aria-controls="library-filters"
-            onClick={() => setFiltersOpen(!filtersOpen)}
-          >
-            <Icon name="filter" size={16} /> Filter{selectedValues.length ? ` · ${selectedValues.length}` : ""}
-          </button>
-          <label className={`${styles.tool} ${styles.sort}`}>
-            <Icon name="sort" size={16} />
-            <span>{SORTS.find(([key]) => key === effective.sort)?.[1]}</span>
-            <select
-              aria-label="Sort"
-              value={effective.sort}
-              onChange={(e) => setQuery({ sort: e.target.value as Sort })}
-            >
-              {SORTS.filter(([key]) => key !== "relevance" || text.trim()).map(([key, label]) => (
-                <option key={key} value={key}>{label}</option>
-              ))}
-            </select>
-          </label>
-          {(filtersActive || text.trim()) && (
-            <span className={styles.status} aria-live="polite">
-              {result.recipes.length} of {result.total}
-              {filtersActive && (
-                <button type="button" onClick={() => { libraryStore.set({ ...emptyQuery, q: query.q, sort: query.sort }); setFiltersOpen(false); }}>Clear</button>
+      </div>
+
+      <header ref={headRef} className={styles.head}>
+        <div className={styles.controlsCard}>
+          <div className={styles.searchRow}>
+            <label className={styles.search}>
+              <span className="visually-hidden">Search recipes</span>
+              <span className={styles.searchIcon}><Icon name="search" size={17} /></span>
+              <input
+                ref={inputRef}
+                type="search"
+                inputMode="search"
+                enterKeyHint="search"
+                autoComplete="off"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder={`Search ${recipes.length} recipes…`}
+                value={text}
+                onChange={(e) => onText(e.target.value)}
+              />
+              {text ? (
+                <button type="button" className={styles.clear} onClick={() => onText("")} aria-label="Clear search">
+                  <Icon name="close" size={17} />
+                </button>
+              ) : (
+                <kbd className={styles.kbd} aria-hidden="true">/</kbd>
               )}
-            </span>
+            </label>
+            <label className={styles.sortSelect}>
+              <Icon name="sort" size={15} />
+              <span>{SORTS.find(([key]) => key === effective.sort)?.[1]}</span>
+              <Icon name="chevronDown" size={14} />
+              <select
+                aria-label="Sort"
+                value={effective.sort}
+                onChange={(e) => setQuery({ sort: e.target.value as Sort })}
+              >
+                {SORTS.filter(([key]) => key !== "relevance" || text.trim()).map(([key, label]) => (
+                  <option key={key} value={key}>{label}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+
+          <div className={styles.filterRow}>
+            <button
+              type="button"
+              className={styles.tool}
+              aria-pressed={Boolean(query.cooked)}
+              onClick={() => setQuery({ cooked: !query.cooked })}
+            >
+              <Icon name="check" size={15} /> Cooked
+            </button>
+            <button
+              type="button"
+              className={styles.tool}
+              aria-pressed={query.favorites}
+              onClick={() => setQuery({ favorites: !query.favorites })}
+            >
+              <Icon name="heart" size={15} filled={query.favorites} /> Favorites
+            </button>
+            {result.counts.cuisine.length > 0 && (
+              <label className={`${styles.tool} ${styles.selectTool}`} data-active={query.selected.cuisine.length > 0 || undefined}>
+                <span>
+                  {query.selected.cuisine.length === 0
+                    ? "Cuisine"
+                    : query.selected.cuisine.length === 1
+                      ? cap(query.selected.cuisine[0])
+                      : `Cuisine · ${query.selected.cuisine.length}`}
+                </span>
+                <Icon name="chevronDown" size={14} />
+                <select
+                  aria-label="Filter by cuisine"
+                  value={query.selected.cuisine.length === 1 ? query.selected.cuisine[0] : ""}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setQuery({ selected: { ...query.selected, cuisine: val ? [val] : [] } });
+                  }}
+                >
+                  <option value="">All cuisines</option>
+                  {result.counts.cuisine.map((option) => (
+                    <option key={option.value} value={option.value} disabled={!option.selected && option.count === 0}>
+                      {cap(option.value)} ({option.count})
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
+            <button
+              type="button"
+              className={styles.tool}
+              aria-pressed={otherSelectedPairs.length > 0 || filtersOpen}
+              aria-expanded={filtersOpen}
+              aria-controls="library-filters"
+              onClick={() => setFiltersOpen(!filtersOpen)}
+            >
+              <Icon name="filter" size={15} />
+              <span>More filters{otherSelectedPairs.length ? ` · ${otherSelectedPairs.length}` : ""}</span>
+            </button>
+            {filtersActive && (
+              <button
+                type="button"
+                className={styles.resetBtn}
+                onClick={() => {
+                  libraryStore.set({ ...emptyQuery, q: query.q, sort: query.sort, view });
+                  setFiltersOpen(false);
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </div>
+
+          {otherSelectedPairs.length > 0 && !filtersOpen && (
+            <div className={styles.activeFilters} aria-label="Active filters">
+              {otherSelectedPairs.map(({ facet, value }) => (
+                <button
+                  key={`${facet}:${value}`}
+                  type="button"
+                  className={styles.activeChip}
+                  onClick={() => toggle(facet, value)}
+                  aria-label={`Remove ${cap(value)} filter`}
+                >
+                  <span>{cap(value)}</span>
+                  <Icon name="close" size={13} />
+                </button>
+              ))}
+            </div>
           )}
         </div>
         {filtersOpen && <FacetPanel id="library-filters" counts={result.counts} onToggle={toggle} />}
@@ -289,26 +455,113 @@ export function Library() {
           <h2>Nothing here</h2>
           <p>No recipe matches{text.trim() ? ` “${text.trim()}”` : ""} with these filters.</p>
         </div>
+      ) : view === "globe" ? (
+        <Suspense fallback={<p className={styles.skeleton}>Loading globe…</p>}>
+          <CuisineGlobe
+            recipes={result.recipes}
+            onPickCuisine={(cuisine) =>
+              setQuery({
+                view: "list",
+                selected: { ...query.selected, cuisine: [cuisine] },
+              })
+            }
+          />
+        </Suspense>
+      ) : view === "map" ? (
+        <Suspense fallback={<p className={styles.skeleton}>Mapping flavors…</p>}>
+          <TasteMap recipes={result.recipes} />
+        </Suspense>
       ) : (
-        <ul ref={listRef} className={styles.list}>
+        <ul ref={listRef} className={view === "grid" ? styles.grid : styles.list}>
           {result.recipes.slice(0, shown).map((recipe, i, shownList) => {
             const group = groupOf(recipe, effective.sort);
             const heading = group && (i === 0 || groupOf(shownList[i - 1], effective.sort) !== group) ? group : null;
             const fact = sortFact(recipe, effective.sort);
+            const cooked = cookedBadge(recipe, effective.sort);
+            const cuisine = recipe.tags.cuisine?.[0];
+            const course = recipe.tags.course?.[0];
+            const protein = recipe.tags.protein?.find((p) => p.toLowerCase() !== "none");
+            const diet = recipe.tags.diet?.[0];
+            const region = cuisineRegion(cuisine);
+            const time = recipeTime(recipe);
+            const isRelated = Boolean(semantic?.related.has(recipe.id) && !lexicalSet.has(recipe.id));
+            if (view === "grid") {
+              return [
+                heading ? (
+                  <li key={`h:${group}:${recipe.id}`} className={styles.gridHeadingRow}>
+                    <h2 className={`${styles.group} ${heading.length === 1 ? styles.letter : ""}`}>{heading}</h2>
+                  </li>
+                ) : null,
+                <li key={recipe.id} className={styles.gridItem}>
+                  <a className={`${styles.card} ${!recipe.image ? styles.cardNoPhoto : ""}`} data-region={region} {...linkProps(`/r/${recipe.slug}`)}>
+                    {recipe.image && (
+                      <div className={styles.cardMedia}>
+                        <img className={styles.cardPhoto} src={recipe.image.thumb} alt="" loading="lazy" decoding="async" />
+                      </div>
+                    )}
+                    <div className={styles.cardBody}>
+                      <h3 className={styles.cardTitle}>{recipe.title}</h3>
+                      <div className={styles.badges}>
+                        {isRelated && <span className={styles.metaTag}>Related</span>}
+                        {cuisine && (
+                          <span className={styles.cuisinePill} data-region={region}>
+                            <span className={styles.cuisineDot} aria-hidden="true" />
+                            {cap(cuisine)}
+                          </span>
+                        )}
+                        {cooked && <span className={styles.cookedPill}><Icon name="check" size={11} /> {cooked}</span>}
+                        {time && <span className={styles.cardTime}>{time}</span>}
+                      </div>
+                    </div>
+                    {recipe.favorites.length > 0 && (
+                      <span className={styles.cardFav}><Icon name="heart" filled label="Favorite" size={16} /></span>
+                    )}
+                  </a>
+                </li>,
+              ];
+            }
             return (
             <li key={recipe.id} className={styles.item} data-heading={heading ?? undefined}>
               {heading && <h2 className={`${styles.group} ${heading.length === 1 ? styles.letter : ""}`}>{heading}</h2>}
-              <a className={styles.link} data-photo={recipe.image ? true : undefined} {...linkProps(`/r/${recipe.slug}`)}>
-                {recipe.image && <img className={styles.photo} src={recipe.image.thumb} alt="" width={64} height={64} loading="lazy" decoding="async" />}
-                <h3 className={styles.title}>{recipe.title}</h3>
-                <p className={styles.meta}>
-                  {semantic?.related.has(recipe.id) && !lexicalSet.has(recipe.id) && <span className={styles.related}>related</span>}
-                  {fact && <span className={styles.fact}>{fact}</span>}
-                  {metaBits(recipe).map((bit) => <span key={bit}>{bit}</span>)}
-                </p>
-                {recipe.favorites.length > 0 && (
-                  <span className={styles.fav}><Icon name="heart" filled label="Favorite" size={16} /></span>
+              <a className={styles.link} {...linkProps(`/r/${recipe.slug}`)}>
+                {recipe.image ? (
+                  <img className={styles.photo} src={recipe.image.thumb} alt="" width={56} height={56} loading="lazy" decoding="async" />
+                ) : (
+                  <span className={styles.glyphTile} data-region={region} aria-hidden="true">
+                    <Icon name={courseGlyph(course)} size={21} />
+                  </span>
                 )}
+                <div className={styles.rowMain}>
+                  <h3 className={styles.title}>{recipe.title}</h3>
+                  <div className={styles.badges}>
+                    {isRelated && <span className={styles.metaTag}>Related</span>}
+                    {cuisine && (
+                      <span className={styles.cuisinePill} data-region={region}>
+                        <span className={styles.cuisineDot} aria-hidden="true" />
+                        {cap(cuisine)}
+                      </span>
+                    )}
+                    {course && <span className={styles.metaTag}>{cap(course)}</span>}
+                    {protein ? (
+                      <span className={styles.metaTag}>{cap(protein)}</span>
+                    ) : diet ? (
+                      <span className={styles.metaTag}>{cap(diet)}</span>
+                    ) : null}
+                    {cooked && <span className={styles.cookedPill}><Icon name="check" size={11} /> {cooked}</span>}
+                    {fact && <span className={styles.fact}>{fact}</span>}
+                  </div>
+                </div>
+                <div className={styles.rowRight}>
+                  {time && (
+                    <span className={styles.time}>
+                      <Icon name="clock" size={13} />
+                      <span>{time}</span>
+                    </span>
+                  )}
+                  {recipe.favorites.length > 0 && (
+                    <span className={styles.fav}><Icon name="heart" filled label="Favorite" size={15} /></span>
+                  )}
+                </div>
               </a>
             </li>
             );

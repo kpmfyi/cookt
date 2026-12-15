@@ -243,6 +243,20 @@ def resolve_note(note_id: str) -> dict[str, Any]:
     return {"ok": True}
 
 
+@app.delete("/api/recipes/{key}")
+def archive_recipe(key: str) -> dict[str, Any]:
+    c = conn()
+    return recipes.archive_recipe(c, recipes.resolve_id(c, key))
+
+
+@app.post("/api/recipes/{key}/restore")
+def restore_recipe(key: str) -> dict[str, Any]:
+    try:
+        return recipes.unarchive_recipe(conn(), key)
+    except LookupError as exc:
+        raise HTTPException(404, "recipe not found") from exc
+
+
 # --- people ------------------------------------------------------------------------------
 
 

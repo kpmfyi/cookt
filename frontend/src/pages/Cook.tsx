@@ -8,11 +8,16 @@ import { StepText } from "../components/StepText";
 import { Ticket } from "../components/Ticket";
 import { TimerStrip } from "../components/TimerStrip";
 import { findRecipe, useCatalog } from "../lib/catalog";
+import { durationSpans } from "../lib/durations";
 import { formatQuantity } from "../lib/fractions";
+import { canSpeak, getSpeechRecognition, parseVoiceCommand, playChime, speakText, stopSpeaking, type SpeechRecognitionLike } from "../lib/handsFree";
 import { useUnits } from "../lib/prefs";
 import { clearProgress, loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
+import { matchStepIngredients } from "../lib/stepIngredients";
+import { startTimer } from "../lib/timers";
 import type { Recipe } from "../lib/types";
+import { amountAndRest, displayLine } from "../lib/units";
 import styles from "./Cook.module.css";
 
 interface WakeLockSentinelLike { release: () => Promise<void>; released?: boolean }
@@ -65,6 +70,8 @@ function CookRail({ recipe }: { recipe: Recipe }) {
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [miseOpen, setMiseOpen] = useState(false);
   const [cookedOpen, setCookedOpen] = useState(false);
+  const [handsFree, setHandsFree] = useState(false);
+  const [voiceNote, setVoiceNote] = useState("");
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -84,6 +91,10 @@ function CookRail({ recipe }: { recipe: Recipe }) {
       section.steps.map((step) => ({ id: step.id, text: step.text, number: ++n, section: section.heading })),
     );
   }, [recipe]);
+  const stepIngredients = useMemo(
+    () => steps.map((step) => matchStepIngredients(step.text, recipe.document.ingredient_sections)),
+    [steps, recipe.document.ingredient_sections],
+  );
   const lastIndex = steps.length; // index == steps.length is the "finish" ticket
   const index = Math.min(progress.step, lastIndex);
   const checked = new Set(progress.checked);
@@ -100,13 +111,135 @@ function CookRail({ recipe }: { recipe: Recipe }) {
     [recipe.id],
   );
   const go = useCallback((to: number) => update({ step: Math.max(0, Math.min(lastIndex, to)) }), [update, lastIndex]);
+  const toggleIngredient = useCallback(
+    (id: string) =>
+      update({ checked: checked.has(id) ? progress.checked.filter((x) => x !== id) : [...progress.checked, id] }),
+    [update, checked, progress.checked],
+  );
 
   useEffect(() => {
     document.title = `Cooking · ${recipe.title}`;
     return () => {
+      stopSpeaking();
       document.title = "cookt";
     };
   }, [recipe.title]);
+
+  const readCurrentStep = useCallback(
+    (stepIdx: number) => {
+      const s = steps[stepIdx];
+      if (!s) {
+        speakText("All steps done.");
+        return;
+      }
+      speakText(`Step ${s.number}. ${s.text}`);
+    },
+    [steps],
+  );
+
+  // Hands-free voice recognition loop (on-device Web Speech API)
+  const indexRef = useRef(index);
+  indexRef.current = index;
+  const stepIngsRef = useRef(stepIngredients);
+  stepIngsRef.current = stepIngredients;
+  const factorRef = useRef(progress.factor);
+  factorRef.current = progress.factor;
+  const unitsRef = useRef(units);
+  unitsRef.current = units;
+
+  useEffect(() => {
+    if (!handsFree) return;
+    const Rec = getSpeechRecognition();
+    if (!Rec) {
+      setVoiceNote("Voice commands aren't supported in this browser.");
+      setHandsFree(false);
+      return;
+    }
+    let active = true;
+    const rec: SpeechRecognitionLike = new Rec();
+    rec.continuous = true;
+    rec.interimResults = false;
+    rec.lang = navigator.language || "en-US";
+
+    rec.onresult = (event) => {
+      const last = event.results[event.results.length - 1];
+      if (!last?.isFinal) return;
+      const transcript = last[0]?.transcript ?? "";
+      const cmd = parseVoiceCommand(transcript);
+      if (!cmd) return;
+      const cur = indexRef.current;
+      if (cmd.type === "next") {
+        const nextIdx = Math.min(lastIndex, cur + 1);
+        go(nextIdx);
+        playChime("step");
+        setVoiceNote("Next step");
+        readCurrentStep(nextIdx);
+      } else if (cmd.type === "prev") {
+        const prevIdx = Math.max(0, cur - 1);
+        go(prevIdx);
+        playChime("step");
+        setVoiceNote("Previous step");
+        readCurrentStep(prevIdx);
+      } else if (cmd.type === "read") {
+        setVoiceNote("Reading step");
+        readCurrentStep(cur);
+      } else if (cmd.type === "ingredients") {
+        const ings = stepIngsRef.current[cur] ?? [];
+        if (ings.length > 0) {
+          const spoken = ings.map((ing) => displayLine(ing, factorRef.current, unitsRef.current)).join(". ");
+          setVoiceNote(`Reading ${ings.length} ingredients`);
+          speakText(spoken);
+        } else {
+          setVoiceNote("No specific ingredients in this step");
+          speakText("No specific ingredients mentioned in this step.");
+        }
+      } else if (cmd.type === "timer") {
+        const s = steps[cur];
+        const span = s ? durationSpans(s.text)[0] : null;
+        if (span) {
+          startTimer({
+            label: `Step ${s.number}`,
+            seconds: span.seconds,
+            recipeId: recipe.id,
+            recipeTitle: recipe.title,
+            mode: "cook",
+          });
+          playChime("timer");
+          setVoiceNote(`Started timer: ${span.text}`);
+          speakText(`Started timer for ${span.text}.`);
+        } else {
+          setVoiceNote("No timer found in this step");
+          speakText("No timer in this step.");
+        }
+      } else if (cmd.type === "stop") {
+        stopSpeaking();
+        setHandsFree(false);
+        setVoiceNote("");
+      }
+    };
+
+    rec.onerror = (event) => {
+      if (event.error === "not-allowed" || event.error === "service-not-allowed") {
+        setVoiceNote("Microphone permission denied.");
+        setHandsFree(false);
+      }
+    };
+
+    rec.onend = () => {
+      if (active) {
+        try { rec.start(); } catch { /* ignore restart race */ }
+      }
+    };
+
+    playChime("listen");
+    setVoiceNote("Listening · say “next”, “back”, “read”, “ingredients”, or “start timer”");
+    try { rec.start(); } catch { /* ignore */ }
+
+    return () => {
+      active = false;
+      try { rec.stop(); } catch { /* ignore */ }
+    };
+  }, [handsFree, go, lastIndex, readCurrentStep, recipe.id, recipe.title, steps]);
 
   // Arrow keys, Page Up/Down and Space work from a keyboard or a foot pedal.
   useEffect(() => {
@@ -195,12 +328,50 @@ function CookRail({ recipe }: { recipe: Recipe }) {
             {wake && <span className={styles.wake}> · screen stays on</span>}
           </p>
         </div>
+        {canSpeak() && (
+          <button
+            type="button"
+            className={styles.voiceBtn}
+            onClick={() => readCurrentStep(index)}
+            aria-label="Read current step aloud"
+            title="Read step aloud"
+          >
+            <Icon name="volume" size={18} />
+          </button>
+        )}
+        {getSpeechRecognition() && (
+          <button
+            type="button"
+            className={styles.voiceBtn}
+            aria-pressed={handsFree}
+            onClick={() => {
+              if (handsFree) {
+                stopSpeaking();
+                setHandsFree(false);
+                setVoiceNote("");
+              } else {
+                setHandsFree(true);
+              }
+            }}
+            aria-label={handsFree ? "Stop hands-free voice control" : "Start hands-free voice control"}
+            title="Hands-free voice control"
+          >
+            <Icon name="mic" size={18} />
+            <span className={styles.voiceLabel}>{handsFree ? "Listening" : "Hands-free"}</span>
+          </button>
+        )}
         <button type="button" className={styles.mise} aria-expanded={miseOpen} onClick={() => setMiseOpen(!miseOpen)}>
           <Icon name="book" size={18} /> {checked.size}/{totalIngredients}
         </button>
       </header>
 
       <div className={styles.tabs}>
+        {voiceNote && (
+          <div className={styles.voiceBanner} data-active={handsFree || undefined} role="status" aria-live="polite">
+            <span className={styles.voiceDot} aria-hidden="true" />
+            <span>{voiceNote}</span>
+          </div>
+        )}
         <RecipeTabs variant="cook" />
         <div className={styles.strip}><StepStrip steps={steps} recipeId={recipe.id} index={index} /></div>
       </div>
@@ -261,6 +432,36 @@ function CookRail({ recipe }: { recipe: Recipe }) {
                       <span className={styles.num}>{step.number}</span>
                       <span className={styles.stepMeta}>{step.section ?? `of ${steps.length}`}</span>
                     </div>
+                    {stepIngredients[i].length > 0 && (
+                      <div className={styles.stepIngs} aria-label="Ingredients in this step">
+                        <span className={styles.stepIngLabel}>
+                          In this step{progress.factor !== 1 ? ` · ${formatQuantity(progress.factor)}×` : ""}
+                        </span>
+                        <div className={styles.stepIngChips}>
+                          {stepIngredients[i].map((ing) => {
+                            const [amount, rest] = amountAndRest(displayLine(ing, progress.factor, units));
+                            const done = checked.has(ing.id);
+                            return (
+                              <button
+                                key={ing.id}
+                                type="button"
+                                role="checkbox"
+                                aria-checked={done}
+                                className={`${styles.stepIngChip} ${done ? styles.stepIngDone : ""}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  toggleIngredient(ing.id);
+                                }}
+                              >
+                                {amount && <b>{amount}</b>}
+                                {amount ? " " : null}
+                                <span>{rest}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
                     <p className={styles.text}>
                       <StepText text={step.text} units={units} recipeId={recipe.id} recipeTitle={recipe.title} stepLabel={`Step ${step.number}`} />
                     </p>

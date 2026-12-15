@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { cuisineRegion } from "../lib/globeData";
 import { FACETS, type Facet, type FacetCount } from "../lib/library";
 import styles from "./FacetBar.module.css";
 
@@ -26,10 +27,12 @@ export function FacetPanel({ id, counts, onToggle }: { id?: string; counts: Reco
                   key={option.value}
                   type="button"
                   className={`${styles.chip} ${i >= SHORT && !option.selected && expanded !== facet ? styles.tail : ""}`}
+                  data-region={facet === "cuisine" ? cuisineRegion(option.value) : undefined}
                   aria-pressed={option.selected}
                   disabled={!option.selected && option.count === 0}
                   onClick={() => onToggle(facet, option.value)}
                 >
+                  {facet === "cuisine" && <span className={styles.dot} aria-hidden="true" />}
                   {label(option.value)}
                   <span className={styles.count}>{option.count}</span>
                 </button>
