@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { CookedDialog } from "../components/CookedDialog";
 import { Icon } from "../components/Icon";
 import { IngredientList } from "../components/IngredientList";
@@ -9,9 +9,11 @@ import { api, del, post } from "../lib/api";
 import { findRecipe, patchRecipe, refreshCatalog, useCatalog } from "../lib/catalog";
 import { durationSpans, formatMinutes } from "../lib/durations";
 import { cuisineRegion } from "../lib/globeData";
+import { canSpeak, getSpeechRecognition } from "../lib/handsFree";
 import { usePerson, useUnits } from "../lib/prefs";
 import { loadProgress, saveProgress } from "../lib/progress";
 import { back, linkProps, navigate } from "../lib/router";
+import { type FlatStep, useHandsFree } from "../lib/useHandsFree";
 import type { Recipe as RecipeT } from "../lib/types";
 import { RecipeExtras, RecipeMenu, type RecipeDetail } from "./RecipeExtras";
 import styles from "./Recipe.module.css";
@@ -94,13 +96,48 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
     };
   }, [recipe.title, photo]);
 
-  const update = (patch: Partial<typeof progress>) => {
-    const next = { ...progress, ...patch };
-    setProgress(next);
-    saveProgress(recipe.id, next);
-  };
+  const update = useCallback(
+    (patch: Partial<typeof progress>) => {
+      setProgress((prev) => {
+        const next = { ...prev, ...patch };
+        saveProgress(recipe.id, next);
+        return next;
+      });
+    },
+    [recipe.id],
+  );
   const toggle = (id: string) =>
     update({ checked: checked.has(id) ? progress.checked.filter((x) => x !== id) : [...progress.checked, id] });
+
+  const flatSteps: FlatStep[] = useMemo(() => {
+    let n = 0;
+    return recipe.document.instruction_sections.flatMap((section) =>
+      section.steps.map((step) => ({ id: step.id, text: step.text, number: ++n, section: section.heading })),
+    );
+  }, [recipe]);
+  const activeStepIdx = Math.max(0, Math.min(Math.max(0, flatSteps.length - 1), progress.step));
+  const onVoiceStep = useCallback(
+    (nextIdx: number) => {
+      const clamped = Math.max(0, Math.min(Math.max(0, flatSteps.length - 1), nextIdx));
+      update({ step: clamped });
+      const target = flatSteps[clamped];
+      if (target) {
+        requestAnimationFrame(() => {
+          document.getElementById(`recipe-step-${target.id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+        });
+      }
+    },
+    [flatSteps, update],
+  );
+  const { handsFree, voiceNote, readStep, toggleHandsFree, stopHandsFree } = useHandsFree({
+    recipe,
+    steps: flatSteps,
+    stepIndex: activeStepIdx,
+    maxStepIndex: Math.max(0, flatSteps.length - 1),
+    factor: progress.factor,
+    timerMode: "read",
+    onStepChange: onVoiceStep,
+  });
 
   async function toggleFavorite() {
     const on = !favorite;
@@ -186,6 +223,19 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
           </a>
           <span className={styles.topTitle} data-shown={scrolled}>{recipe.title}</span>
           <div className={styles.topActions}>
+            {getSpeechRecognition() && (
+              <button
+                type="button"
+                className={styles.voicePill}
+                aria-pressed={handsFree}
+                onClick={toggleHandsFree}
+                aria-label={handsFree ? "Stop hands-free voice mode" : "Start hands-free voice mode"}
+                title="Hands-free voice mode"
+              >
+                <Icon name="mic" size={16} />
+                <span className={styles.voicePillLabel}>{handsFree ? "Listening" : "Hands-free"}</span>
+              </button>
+            )}
             <button
               type="button"
               className={styles.cookedPill}
@@ -206,6 +256,31 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
           </div>
         </div>
       </div>
+
+      {voiceNote && (
+        <div className={styles.voiceBanner} data-active={handsFree || undefined} role="status" aria-live="polite">
+          <div className={styles.voiceBannerInner}>
+            <span className={styles.voiceDot} aria-hidden="true" />
+            <span className={styles.voiceText}>{voiceNote}</span>
+            {canSpeak() && flatSteps.length > 0 && (
+              <button
+                type="button"
+                className={styles.voiceBannerBtn}
+                onClick={() => readStep(activeStepIdx)}
+                title={`Read step ${activeStepIdx + 1}`}
+              >
+                <Icon name="volume" size={15} />
+                <span>Step {activeStepIdx + 1}</span>
+              </button>
+            )}
+            {handsFree && (
+              <button type="button" className={styles.voiceBannerBtn} onClick={stopHandsFree} aria-label="Stop hands-free">
+                Stop
+              </button>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className={styles.layout}>
         <header className={styles.head}>
@@ -310,8 +385,16 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
                 <ol className={styles.steps}>
                   {section.steps.map((step) => {
                     stepNumber += 1;
+                    const idx = stepNumber - 1;
+                    const isCurrent = handsFree && idx === activeStepIdx;
                     return (
-                      <li key={step.id} className={styles.step}>
+                      <li
+                        key={step.id}
+                        id={`recipe-step-${step.id}`}
+                        className={styles.step}
+                        data-active={isCurrent || undefined}
+                        onClick={handsFree ? () => update({ step: idx }) : undefined}
+                      >
                         <span className={styles.num} aria-hidden="true">{stepNumber}</span>
                         <div className={styles.stepText}>
                           <StepText text={step.text} units={units} recipeId={recipe.id} recipeTitle={recipe.title} stepLabel={`Step ${stepNumber}`} />

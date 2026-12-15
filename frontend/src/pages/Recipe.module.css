@@ -140,6 +140,128 @@
   font-weight: 600;
 }
 
+.voicePill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink-soft);
+  font-size: 0.84rem;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 120ms, border-color 120ms, color 120ms;
+}
+
+.voicePill:hover {
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.voicePill[aria-pressed="true"] {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+  font-weight: 600;
+}
+
+.voicePillLabel {
+  display: none;
+}
+
+@media (min-width: 700px) {
+  .voicePillLabel {
+    display: inline;
+  }
+}
+
+.voiceBanner {
+  position: sticky;
+  top: calc(var(--nav-h) + var(--bar));
+  z-index: 19;
+  padding: 6px var(--gutter);
+  background: color-mix(in srgb, var(--page-bg) 95%, transparent);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-bottom: 1px solid var(--bar-rule);
+}
+
+.voiceBannerInner {
+  max-width: 1120px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: 6px 12px;
+  border-radius: var(--radius-m);
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  font-size: var(--fs--1);
+  color: var(--ink-soft);
+}
+
+.voiceBanner[data-active="true"] .voiceBannerInner {
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+}
+
+.voiceDot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--brand);
+  flex: none;
+}
+
+.voiceBanner[data-active="true"] .voiceDot {
+  animation: recipeVoicePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes recipeVoicePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+
+.voiceText {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.voiceBannerBtn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voiceBannerBtn:hover {
+  border-color: var(--rule-strong);
+}
+
+.step[data-active="true"] {
+  margin-left: -10px;
+  margin-right: -10px;
+  padding: 10px;
+  border-radius: var(--radius-m);
+  background: var(--brand-soft);
+  box-shadow: inset 3px 0 0 var(--brand);
+}
+
 .cookedToast {
   grid-column: 1 / -1;
   display: flex;
