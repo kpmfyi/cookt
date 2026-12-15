@@ -51,6 +51,8 @@ class Settings:
     tts_model: str = os.getenv("COOKT_TTS_MODEL", "")
     tts_voice: str = os.getenv("COOKT_TTS_VOICE", "alloy")
     tts_instruct: str = os.getenv("COOKT_TTS_INSTRUCT", "")
+    tts_ref_audio: str = os.getenv("COOKT_TTS_REF_AUDIO", "")
+    tts_ref_text: str = os.getenv("COOKT_TTS_REF_TEXT", "")
     # Optional recipe-aware hands-free Cook Assistant LLM (OpenAI-compatible /chat/completions).
     # Unset by default so public deployments stay zero-config; falls back to LLAMA_BASE_URL when
     # COOKT_COOK_ASSISTANT_MODEL is set without an explicit base URL.

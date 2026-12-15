@@ -403,6 +403,10 @@ def voice_speak(body: SpeakBody) -> Response:
     }
     if settings.tts_instruct:
         payload["instruct"] = settings.tts_instruct
+    if settings.tts_ref_audio:
+        payload["ref_audio"] = settings.tts_ref_audio
+    if settings.tts_ref_text:
+        payload["ref_text"] = settings.tts_ref_text
     try:
         resp = httpx.post(
             f"{settings.tts_base_url}/audio/speech",
