@@ -6,7 +6,7 @@ export const FACETS = ["course", "cuisine", "protein", "diet"] as const;
 export type Facet = (typeof FACETS)[number];
 export type Sort = "relevance" | "recent" | "az" | "cuisine" | "last-cooked" | "never-cooked";
 
-export type LibraryView = "list" | "grid" | "globe" | "map";
+export type LibraryView = "list" | "grid" | "globe" | "map" | "gaps";
 
 export interface LibraryQuery {
   q: string;

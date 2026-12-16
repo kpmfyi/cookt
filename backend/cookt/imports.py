@@ -7,6 +7,7 @@ After save, enrichment (tags, features, embedding, nutrition) runs as a queued j
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import logging
 import re
@@ -17,9 +18,10 @@ from difflib import SequenceMatcher
 from pathlib import Path
 from typing import Any
 
-from . import db, jobs, recipes
+from . import db, jobs, llm, recipes, search
 from .config import settings
 from .document import RecipeDocumentV2
+from .migrate.normalize import canonical_url
 
 log = logging.getLogger("cookt.imports")
 
@@ -74,6 +76,73 @@ def set_status(conn: sqlite3.Connection, inbox_id: str, status: str, **fields: A
     sets = {"status": status, "updated_at": db.now(), **fields}
     assignments = ", ".join(f"{k} = ?" for k in sets)
     conn.execute(f"UPDATE inbox SET {assignments} WHERE id = ?", (*sets.values(), inbox_id))
+
+
+def find_existing_url(conn: sqlite3.Connection, url: str) -> dict[str, Any] | None:
+    """Return an existing live recipe or waiting inbox item matching the canonical URL."""
+    canon = canonical_url(url)
+    if not canon:
+        return None
+    rec = conn.execute(
+        "SELECT id, title, slug FROM recipes "
+        "WHERE canonical_url = ? AND archived_at IS NULL LIMIT 1",
+        (canon,),
+    ).fetchone()
+    if rec:
+        return {"kind": "recipe", "id": rec["id"], "title": rec["title"], "slug": rec["slug"]}
+    for row in conn.execute(
+        "SELECT id, status, input, draft FROM inbox WHERE status NOT IN ('saved', 'dismissed')"
+    ):
+        payload = db.loads(row["input"]) or {}
+        draft = db.loads(row["draft"]) or {}
+        candidates = (
+            payload.get("url"),
+            draft.get("canonical_url"),
+            draft.get("source_url"),
+        )
+        if any(canonical_url(c) == canon for c in candidates if c):
+            title = (
+                (draft.get("document") or {}).get("title")
+                or payload.get("title")
+                or payload.get("url")
+                or "Queued import"
+            )
+            return {"kind": "inbox", "id": row["id"], "title": title, "status": row["status"]}
+    return None
+
+
+def restore(conn: sqlite3.Connection, inbox_id: str) -> dict[str, Any] | None:
+    """Undo a dismissal, returning the restored status."""
+    row = conn.execute(
+        "SELECT id, status, draft, error FROM inbox WHERE id = ?", (inbox_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    if row["status"] != "dismissed":
+        return {"id": inbox_id, "status": row["status"]}
+    next_status = "ready" if row["draft"] else ("failed" if row["error"] else "queued")
+    set_status(conn, inbox_id, next_status)
+    return {"id": inbox_id, "status": next_status}
+
+
+def dismiss_duplicates(conn: sqlite3.Connection) -> list[str]:
+    """Dismiss every waiting inbox item that matches an existing saved recipe."""
+    rows = conn.execute(
+        "SELECT id, draft FROM inbox WHERE status = 'ready' AND draft IS NOT NULL"
+    ).fetchall()
+    if not rows:
+        return []
+    index = build_recipe_index(conn)
+    dismissed: list[str] = []
+    for row in rows:
+        draft = db.loads(row["draft"])
+        if not draft:
+            continue
+        dupes = find_duplicates(conn, draft, index=index)
+        if dupes:
+            set_status(conn, row["id"], "dismissed", duplicate_of=db.dumps(dupes))
+            dismissed.append(row["id"])
+    return dismissed
 
 
 def uploads_dir(inbox_id: str) -> Path:
@@ -224,6 +293,8 @@ def run_import(conn: sqlite3.Connection, inbox_id: str) -> None:
         duplicate_of=db.dumps(duplicates),
         error=None,
     )
+    if settings.llama_base_url or settings.embedding_base_url:
+        jobs.enqueue(conn, "analyze_inbox", {"inbox_id": inbox_id})
 
 
 # --- dedupe ----------------------------------------------------------------------------
@@ -275,7 +346,9 @@ _TITLE_FILLER = frozenset(
 def _core_tokens(norm_title: str) -> set[str]:
     tokens = [w for w in norm_title.split() if len(w) >= 2 and w not in _TITLE_FILLER]
     # Simple singularization so "taco"/"tacos" and "cookie"/"cookies" match
-    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in tokens}
+    return {
+        w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in tokens
+    }
 
 
 def _ingredient_set(document: dict[str, Any]) -> set[str]:
@@ -289,15 +362,19 @@ def _ingredient_set(document: dict[str, Any]) -> set[str]:
 
 
 def build_recipe_index(conn: sqlite3.Connection) -> list[dict[str, Any]]:
-    """Pre-load live recipes once so duplicate checks and fit scoring across a whole inbox page stay fast."""
+    """Pre-load live recipes once so dedupe & fit scoring across an inbox page stay fast."""
     cooks = {
         r["recipe_id"]: r["n"]
         for r in conn.execute("SELECT recipe_id, COUNT(*) AS n FROM cook_log GROUP BY recipe_id")
     }
     favs = {r["recipe_id"] for r in conn.execute("SELECT DISTINCT recipe_id FROM favorites")}
+    tag_map: dict[str, dict[str, list[str]]] = {}
+    for tr in conn.execute("SELECT recipe_id, kind, value FROM recipe_tags"):
+        tag_map.setdefault(tr["recipe_id"], {}).setdefault(tr["kind"], []).append(tr["value"])
     index = []
     for row in conn.execute(
-        "SELECT id, title, canonical_url, source_site, source_author, document FROM recipes WHERE archived_at IS NULL"
+        "SELECT id, title, canonical_url, source_site, source_author, total_minutes, document "
+        "FROM recipes WHERE archived_at IS NULL"
     ):
         norm = _norm_title(row["title"])
         index.append(
@@ -307,6 +384,8 @@ def build_recipe_index(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                 "canonical_url": row["canonical_url"],
                 "source_site": (row["source_site"] or "").lower(),
                 "source_author": (row["source_author"] or "").lower(),
+                "total_minutes": row["total_minutes"],
+                "tags": tag_map.get(row["id"], {}),
                 "norm": norm,
                 "tokens": _core_tokens(norm),
                 "ingredients": _ingredient_set(db.loads(row["document"])),
@@ -343,12 +422,20 @@ _SUB_RECIPE_HINTS = (
     "dough",
 )
 
+_TRACKED_GAP_COURSES = ("breakfast", "soup", "salad", "dessert", "snack")
+_SEMANTIC_DUPE_THRESHOLD = 0.87
+
 
 def build_taste_profile(index: list[dict[str, Any]]) -> dict[str, Any]:
-    """Derive ingredient, source, and author affinities from the household's saved catalog."""
+    """Derive ingredient, source, author affinities and catalog gaps from the saved catalog."""
+    from .enrich.tagging import BASE_CUISINES, PROTEINS
+
     ing_weights: dict[str, float] = {}
     site_counts: dict[str, float] = {}
     author_counts: dict[str, float] = {}
+    course_counts: dict[str, int] = {}
+    protein_counts: dict[str, int] = {}
+    cuisine_counts: dict[str, int] = {}
     total_w = 0.0
     for entry in index:
         w = 1.0 + (1.5 if entry["cooked"] else 0.0) + (1.0 if entry["favorite"] else 0.0)
@@ -358,13 +445,142 @@ def build_taste_profile(index: list[dict[str, Any]]) -> dict[str, Any]:
         if entry["source_site"]:
             site_counts[entry["source_site"]] = site_counts.get(entry["source_site"], 0.0) + w
         if entry["source_author"]:
-            author_counts[entry["source_author"]] = author_counts.get(entry["source_author"], 0.0) + w
+            author_counts[entry["source_author"]] = (
+                author_counts.get(entry["source_author"], 0.0) + w
+            )
+        tags = entry.get("tags") or {}
+        for c in tags.get("course", []):
+            course_counts[c.lower()] = course_counts.get(c.lower(), 0) + 1
+        for p in tags.get("protein", []):
+            protein_counts[p.lower()] = protein_counts.get(p.lower(), 0) + 1
+        for cu in tags.get("cuisine", []):
+            cuisine_counts[cu.lower()] = cuisine_counts.get(cu.lower(), 0) + 1
+
+    n = len(index)
+    thin_proteins = {
+        p
+        for p in PROTEINS
+        if p != "none" and n >= 20 and protein_counts.get(p, 0) <= max(3, int(n * 0.04))
+    }
+    thin_courses = {
+        c
+        for c in _TRACKED_GAP_COURSES
+        if n >= 20 and course_counts.get(c, 0) <= max(4, int(n * 0.055))
+    }
+    thin_cuisines = {
+        cu.lower() for cu in BASE_CUISINES if n >= 20 and cuisine_counts.get(cu.lower(), 0) <= 3
+    }
     return {
         "ing_weights": ing_weights,
         "site_counts": site_counts,
         "author_counts": author_counts,
         "total_w": max(1.0, total_w),
+        "thin_proteins": thin_proteins,
+        "thin_courses": thin_courses,
+        "thin_cuisines": thin_cuisines,
     }
+
+
+def detect_gap_fill(item: dict[str, Any], profile: dict[str, Any]) -> str | None:
+    """Return a short label when a semantically-tagged inbox draft fills a thin catalog slot.
+
+    Uses ONLY model-assigned `draft["tags"]` (never brittle substring heuristics). When a draft
+    has not been semantically tagged yet, returns None rather than guessing.
+    """
+    draft = item.get("draft")
+    if not draft or item.get("duplicates"):
+        return None
+    tags = draft.get("tags")
+    if not isinstance(tags, dict):
+        return None
+
+    thin_cuisines = {c.lower() for c in (profile.get("thin_cuisines") or ())}
+    for cu in tags.get("cuisine") or ():
+        if cu.lower() in thin_cuisines:
+            return f"Fills {cu} gap"
+
+    thin_proteins = {p.lower() for p in (profile.get("thin_proteins") or ())}
+    for p in tags.get("protein") or ():
+        pl = p.lower()
+        if pl != "none" and pl in thin_proteins:
+            return f"Fills {pl.split('/')[0]} gap"
+
+    thin_courses = {c.lower() for c in (profile.get("thin_courses") or ())}
+    for c in tags.get("course") or ():
+        if c.lower() in thin_courses:
+            return f"Fills {c.lower()} gap"
+    return None
+
+
+def _draft_vector(draft: dict[str, Any]) -> list[float] | None:
+    encoded = draft.get("embedding")
+    if not encoded or draft.get("embedding_model") != settings.embedding_model:
+        return None
+    try:
+        return llm.normalize(llm.unpack(base64.b64decode(encoded)))
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def analyze_inbox_item(
+    conn: sqlite3.Connection, inbox_id: str, *, force: bool = False
+) -> dict[str, bool]:
+    """Run semantic LLM pre-tagging and local embedding on a ready inbox draft."""
+    from .enrich import tagging
+
+    row = conn.execute("SELECT status, draft FROM inbox WHERE id = ?", (inbox_id,)).fetchone()
+    if row is None or row["status"] != "ready" or not row["draft"]:
+        return {"tagged": False, "embedded": False}
+    draft = db.loads(row["draft"])
+    if not isinstance(draft, dict) or not draft.get("document"):
+        return {"tagged": False, "embedded": False}
+
+    changed = False
+    tagged = False
+    embedded = False
+
+    if (force or not draft.get("tags")) and settings.llama_base_url:
+        try:
+            tags, model = tagging.classify_draft(conn, draft)
+            draft["tags"] = tags
+            draft["tags_model"] = model
+            changed = True
+            tagged = True
+        except (llm.ModelError, llm.ModelUnavailable) as exc:
+            log.warning("inbox semantic tagging skipped for %s: %s", inbox_id, exc)
+
+    needs_emb = (
+        force
+        or not draft.get("embedding")
+        or draft.get("embedding_model") != settings.embedding_model
+    )
+    if needs_emb and settings.embedding_base_url:
+        try:
+            doc = draft["document"]
+            flat_tags = [
+                v
+                for vals in (draft.get("tags") or {}).values()
+                if isinstance(vals, list)
+                for v in vals
+            ]
+            text = search.embedding_text(
+                {"title": doc.get("title") or "", "description": "", "document": doc}, flat_tags
+            )
+            vec = llm.normalize(llm.embed_texts([text])[0])
+            draft["embedding"] = base64.b64encode(llm.pack(vec)).decode("ascii")
+            draft["embedding_model"] = settings.embedding_model
+            changed = True
+            embedded = True
+        except (llm.ModelError, llm.ModelUnavailable) as exc:
+            log.warning("inbox embedding skipped for %s: %s", inbox_id, exc)
+
+    if changed:
+        dupes = find_duplicates(conn, draft)
+        conn.execute(
+            "UPDATE inbox SET draft = ?, duplicate_of = ?, updated_at = ? WHERE id = ?",
+            (db.dumps(draft), db.dumps(dupes), db.now(), inbox_id),
+        )
+    return {"tagged": tagged, "embedded": embedded}
 
 
 def score_inbox_item(
@@ -409,7 +625,15 @@ def score_inbox_item(
     author_w = profile["author_counts"].get(author, 0.0)
     is_kenji = any(
         k in f"{site} {author}"
-        for k in ("seriouseats", "serious eats", "kenji", "lopez-alt", "lópez-alt", "the wok", "the food lab")
+        for k in (
+            "seriouseats",
+            "serious eats",
+            "kenji",
+            "lopez-alt",
+            "lópez-alt",
+            "the wok",
+            "the food lab",
+        )
     )
     if is_kenji or site_w >= 5 or author_w >= 5:
         score += 18.0
@@ -436,6 +660,12 @@ def score_inbox_item(
     if draft.get("image_urls") or (item.get("input") or {}).get("images"):
         score += 4.0
 
+    # 3b. Catalog gap bonus (+8 pts when filling an underrepresented protein/course/cuisine)
+    # Keep fit_reason focused on other signals since fills_gap renders its own badge.
+    gap = detect_gap_fill(item, profile)
+    if gap and not is_sub:
+        score += 8.0
+
     # 4. Penalties for duplicates or uncertain OCR
     if item.get("duplicates"):
         score -= 35.0
@@ -454,14 +684,21 @@ def find_duplicates(
     draft: dict[str, Any],
     *,
     index: list[dict[str, Any]] | None = None,
+    vectors: dict[str, list[float]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Canonical URL, title similarity/containment, and ingredient-set similarity."""
+    """Canonical URL, title similarity, ingredient-set overlap, and semantic embedding match."""
     recipes_index = index if index is not None else build_recipe_index(conn)
     out: dict[str, dict[str, Any]] = {}
     canonical = draft.get("canonical_url")
     title = _norm_title(draft["document"]["title"])
     tokens = _core_tokens(title)
     ingredients = _ingredient_set(draft["document"])
+    draft_vec = _draft_vector(draft)
+    rec_vectors = (
+        vectors
+        if vectors is not None
+        else (search.recipe_vectors(conn) if draft_vec is not None else {})
+    )
 
     for entry in recipes_index:
         rid = entry["id"]
@@ -511,6 +748,14 @@ def find_duplicates(
         elif len(ingredients) >= 4 and len(other_ings) >= 4 and ing_jaccard >= 0.65:
             reason = f"{round(ing_jaccard * 100)}% same ingredients"
             score = ing_jaccard
+
+        if draft_vec is not None and rid in rec_vectors:
+            rec_vec = rec_vectors[rid]
+            if len(draft_vec) == len(rec_vec):
+                cos = sum(a * b for a, b in zip(draft_vec, rec_vec, strict=True))
+                if cos >= _SEMANTIC_DUPE_THRESHOLD and cos > score:
+                    reason = f"{round(cos * 100)}% semantic match"
+                    score = cos
 
         if reason:
             out[rid] = {

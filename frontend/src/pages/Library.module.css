@@ -387,45 +387,90 @@
   font-weight: 500;
 }
 
-.link {
+.row {
   position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  background: var(--panel);
+  transition: background 120ms;
+}
+
+.link {
   display: grid;
   grid-template-columns: 56px minmax(0, 1fr) auto;
   column-gap: var(--s-3);
   align-items: center;
   min-height: 74px;
-  padding: 10px var(--s-4);
-  background: var(--panel);
+  padding: 10px var(--s-2) 10px var(--s-4);
   text-decoration: none;
   color: inherit;
-  transition: background 120ms;
 }
 
 /* rows of one group join into a bordered card: rounded at its first and last row, ruled between */
-.item[data-heading] .link {
+.item[data-heading] .row {
   border-top-left-radius: var(--radius-l);
   border-top-right-radius: var(--radius-l);
 }
 
-.item:has(+ .item[data-heading]) .link,
-.item:last-child .link {
+.item:has(+ .item[data-heading]) .row,
+.item:last-child .row {
   border-bottom-left-radius: var(--radius-l);
   border-bottom-right-radius: var(--radius-l);
 }
 
-.item:not([data-heading]) .link::before {
+.item:not([data-heading]) .row::before {
   content: "";
   position: absolute;
   inset: 0 var(--s-4) auto;
   border-top: 1px solid var(--panel-rule);
 }
 
-.link:hover {
+.row:hover {
   background: var(--surface-2);
 }
 
 .link:active {
   background: var(--chip);
+}
+
+.rowActions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: var(--s-3);
+}
+
+.rowActionBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-faint);
+  cursor: pointer;
+  transition: color 120ms, background 120ms, border-color 120ms, opacity 120ms;
+}
+
+.rowActionBtn:hover {
+  color: var(--ink);
+  background: var(--bg);
+  border-color: var(--rule);
+}
+
+.rowCookedBtn[aria-pressed="true"] {
+  color: var(--cooked-ink);
+  background: var(--cooked-bg);
+  border-color: var(--cooked-bd);
+}
+
+.rowFavBtn[aria-pressed="true"] {
+  color: var(--brand);
+  background: var(--brand-soft);
+  border-color: var(--brand-border);
 }
 
 .photo {
@@ -451,15 +496,45 @@
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .title {
-  font-size: 1.08rem;
+  font-size: 1.02rem;
   font-stretch: var(--title-stretch);
   font-weight: 700;
-  line-height: 1.15;
+  line-height: 1.22;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
   text-wrap: pretty;
+}
+
+.metaLine {
+  font-size: 0.78rem;
+  line-height: 1.3;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.cuisineInline {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--c-ink, var(--ink-soft));
+  font-weight: 600;
+}
+
+.metaPhone {
+  display: none;
+}
+
+.metaDesktop {
+  display: inline;
 }
 
 .badges {
@@ -711,5 +786,75 @@
   .grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--s-4);
+  }
+}
+
+/* Mobile overrides kept at bottom of stylesheet so cascade always wins. */
+@media (max-width: 699px) {
+  .desktopOnly {
+    display: none;
+  }
+  .page {
+    padding: 0 var(--s-3) var(--s-7);
+  }
+  .titleBar {
+    padding: var(--s-3) 0 var(--s-1);
+    gap: var(--s-2);
+  }
+  .sortSelect {
+    padding: 0 10px;
+    gap: 4px;
+  }
+  .sortSelect span {
+    display: none;
+  }
+  .filterRow {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+    padding-bottom: 2px;
+  }
+  .filterRow::-webkit-scrollbar {
+    display: none;
+  }
+  .filterRow > * {
+    flex: none;
+  }
+  .link {
+    grid-template-columns: 46px minmax(0, 1fr);
+    column-gap: 10px;
+    min-height: 64px;
+    padding: 9px 4px 9px 11px;
+  }
+  .photo,
+  .glyphTile {
+    width: 46px;
+    height: 46px;
+    border-radius: 10px;
+  }
+  .title {
+    font-size: 0.94rem;
+    line-height: 1.22;
+  }
+  .metaLine {
+    font-size: 0.75rem;
+  }
+  .metaDesktop {
+    display: none;
+  }
+  .metaPhone {
+    display: inline;
+  }
+  .rowRight {
+    display: none;
+  }
+  .rowActions {
+    gap: 2px;
+    padding-right: 6px;
+  }
+  .rowActionBtn {
+    width: 32px;
+    height: 32px;
   }
 }

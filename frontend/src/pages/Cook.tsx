@@ -14,6 +14,7 @@ import { useUnits } from "../lib/prefs";
 import { clearProgress, loadProgress, saveProgress } from "../lib/progress";
 import { linkProps, navigate } from "../lib/router";
 import { matchStepIngredients } from "../lib/stepIngredients";
+import { findSubRecipes } from "../lib/subRecipes";
 import { type FlatStep, useHandsFree } from "../lib/useHandsFree";
 import type { Recipe } from "../lib/types";
 import { amountAndRest, displayLine } from "../lib/units";
@@ -58,15 +59,40 @@ export function Cook({ slug }: { slug: string }) {
     navigate(`/r/${slug}`, { replace: true });
     return null;
   }
-  return <CookRail key={recipe.id} recipe={recipe} />;
+  return <CookRail key={recipe.id} recipe={recipe} catalog={state.catalog?.recipes ?? []} />;
 }
 
-function CookRail({ recipe }: { recipe: Recipe }) {
+function CookRail({ recipe, catalog }: { recipe: Recipe; catalog: Recipe[] }) {
   const units = useUnits();
   const wake = useWakeLock();
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [miseOpen, setMiseOpen] = useState(false);
   const [cookedOpen, setCookedOpen] = useState(false);
+  const [standMode, setStandMode] = useState(() => {
+    try {
+      return localStorage.getItem("cookt:cook:stand") === "1";
+    } catch {
+      return false;
+    }
+  });
+  const subRecipes = useMemo(() => findSubRecipes(recipe, catalog), [recipe, catalog]);
+
+  const toggleStandMode = useCallback(() => {
+    setStandMode((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("cookt:cook:stand", next ? "1" : "0");
+      } catch {
+        // ignore storage errors
+      }
+      if (next && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+        void document.documentElement.requestFullscreen().catch(() => undefined);
+      } else if (!next && document.fullscreenElement && document.exitFullscreen) {
+        void document.exitFullscreen().catch(() => undefined);
+      }
+      return next;
+    });
+  }, []);
   const [drag, setDrag] = useState(0);
   const [dragging, setDragging] = useState(false);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -206,7 +232,7 @@ function CookRail({ recipe }: { recipe: Recipe }) {
   }
 
   return (
-    <div className={styles.cook}>
+    <div className={styles.cook} data-stand={standMode || undefined}>
       <header className={styles.top}>
         <a className={styles.exit} {...linkProps(`/r/${recipe.slug}`)} aria-label="Leave cook mode"><Icon name="close" /></a>
         <div className={styles.titleBlock}>
@@ -241,6 +267,17 @@ function CookRail({ recipe }: { recipe: Recipe }) {
             <span className={styles.voiceLabel}>{handsFree ? "Listening" : "Hands-free"}</span>
           </button>
         )}
+        <button
+          type="button"
+          className={`${styles.voiceBtn} ${styles.desktopOnly}`}
+          aria-pressed={standMode}
+          onClick={toggleStandMode}
+          aria-label={standMode ? "Exit kitchen stand mode" : "Enter kitchen stand mode"}
+          title="Kitchen stand mode (larger text & targets)"
+        >
+          <Icon name="expand" size={18} />
+          <span className={styles.voiceLabel}>{standMode ? "Stand" : "Focus"}</span>
+        </button>
         <button type="button" className={styles.mise} aria-expanded={miseOpen} onClick={() => setMiseOpen(!miseOpen)}>
           <Icon name="book" size={18} /> {checked.size}/{totalIngredients}
         </button>
@@ -272,6 +309,7 @@ function CookRail({ recipe }: { recipe: Recipe }) {
                 units={units}
                 checked={checked}
                 onToggle={(id) => update({ checked: checked.has(id) ? progress.checked.filter((x) => x !== id) : [...progress.checked, id] })}
+                subRecipes={subRecipes}
               />
             </div>
           </Ticket>

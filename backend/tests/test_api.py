@@ -1,4 +1,4 @@
-"""HTTP API: catalog, edit + revisions, favorites, cook log, notes, planning, shopping, inbox, changes."""
+"""HTTP API: catalog, edit + revisions, favorites, cook log, notes, planning, shopping, inbox."""
 
 from __future__ import annotations
 
@@ -356,7 +356,9 @@ def test_inbox_live_duplicate_detection(client):
                 ],
             }
         ],
-        "instruction_sections": [{"id": "ins1", "heading": None, "steps": [{"id": "s1", "text": "Bake."}]}],
+        "instruction_sections": [
+            {"id": "ins1", "heading": None, "steps": [{"id": "s1", "text": "Bake."}]}
+        ],
     }
     now = db.now()
     conn.execute(
@@ -373,7 +375,10 @@ def test_inbox_live_duplicate_detection(client):
                 {
                     "id": "ing1",
                     "heading": None,
-                    "ingredients": [{"id": "x1", "source_text": "3 bananas"}, {"id": "x2", "source_text": "1 cup oat flour"}],
+                    "ingredients": [
+                        {"id": "x1", "source_text": "3 bananas"},
+                        {"id": "x2", "source_text": "1 cup oat flour"},
+                    ],
                 }
             ],
         },
@@ -436,3 +441,118 @@ def test_voice_status_and_helpers(client):
     )
     assert "Servings: 8 (scaled 2x from 4)" in ctx
     assert "Step 1 [CURRENT STEP]:" in ctx
+
+
+def test_import_url_gate_restore_and_dismiss_dupes(client):
+    from cookt import db, imports
+
+    # 1. Pre-import URL gate catches duplicates already in inbox, and allows force=True override.
+    first = client.post("/api/import/url", json={"url": "https://example.com/pho-bo"}).json()
+    assert "already_exists" not in first
+
+    second = client.post(
+        "/api/import/url", json={"url": "https://example.com/pho-bo?utm_source=x"}
+    ).json()
+    assert second["already_exists"]["kind"] == "inbox"
+    assert second["already_exists"]["id"] == first["id"]
+
+    forced = client.post(
+        "/api/import/url", json={"url": "https://example.com/pho-bo", "force": True}
+    ).json()
+    assert "already_exists" not in forced
+    assert forced["id"] != first["id"]
+
+    # 2. Dismiss + restore round-trip.
+    conn = db.get_conn()
+    pho_doc = {
+        "title": "Vietnamese Pho Bo",
+        "ingredient_sections": [
+            {
+                "id": "p1",
+                "heading": None,
+                "ingredients": [
+                    {"id": "pi1", "source_text": "8 cups beef broth"},
+                    {"id": "pi2", "source_text": "8 oz rice noodles"},
+                    {"id": "pi3", "source_text": "2 star anise pods"},
+                    {"id": "pi4", "source_text": "1 tbsp fish sauce"},
+                ],
+            }
+        ],
+        "instruction_sections": [
+            {"id": "pm1", "heading": None, "steps": [{"id": "ps1", "text": "Simmer broth."}]}
+        ],
+    }
+    draft = {"document": pho_doc, "method": "json-ld"}
+    ready_id = imports.create(
+        conn, "url", {"url": "https://example.com/ready"}, status="ready", draft=draft
+    )
+    dupe_draft = {"document": {**DOC, "title": "Weeknight Chili"}, "method": "json-ld"}
+    dupe_id = imports.create(
+        conn, "url", {"url": "https://example.com/dupe"}, status="ready", draft=dupe_draft
+    )
+
+    assert client.post(f"/api/inbox/{ready_id}/dismiss").status_code == 200
+    assert client.get(f"/api/inbox/{ready_id}").json()["status"] == "dismissed"
+    restored = client.post(f"/api/inbox/{ready_id}/restore").json()
+    assert restored["status"] == "ready"
+
+    # 3. Bulk dismiss-dupes clears flagged duplicates without touching clean items.
+    cleared = client.post("/api/inbox/dismiss-dupes").json()
+    assert dupe_id in cleared["ids"]
+    assert ready_id not in cleared["ids"]
+    assert client.get(f"/api/inbox/{dupe_id}").json()["status"] == "dismissed"
+    assert client.get(f"/api/inbox/{ready_id}").json()["status"] == "ready"
+
+    # 4. detect_gap_fill relies purely on semantic draft["tags"] (never guesses when untagged).
+    profile = {
+        "thin_proteins": {"fish", "shellfish", "beans/legumes"},
+        "thin_courses": {"breakfast", "dessert"},
+        "thin_cuisines": {"vietnamese"},
+    }
+    assert imports.detect_gap_fill({"draft": draft, "duplicates": []}, profile) is None
+    tagged_viet = {
+        **draft,
+        "tags": {"cuisine": ["Vietnamese"], "course": ["soup"], "protein": ["beef"], "diet": []},
+    }
+    assert imports.detect_gap_fill({"draft": tagged_viet, "duplicates": []}, profile) == (
+        "Fills Vietnamese gap"
+    )
+    tagged_fish = {
+        "document": {**DOC, "title": "Crispy Pan-Seared Salmon"},
+        "method": "json-ld",
+        "tags": {"cuisine": ["American"], "course": ["main"], "protein": ["fish"], "diet": []},
+    }
+    assert imports.detect_gap_fill({"draft": tagged_fish, "duplicates": []}, profile) == (
+        "Fills fish gap"
+    )
+    garlic_pancakes = {
+        "document": {**DOC, "title": 'Panfried "Garlic Knot" Pancakes'},
+        "method": "epub",
+        "tags": {
+            "cuisine": ["American"],
+            "course": ["bread", "side"],
+            "protein": ["none"],
+            "diet": [],
+        },
+    }
+    assert imports.detect_gap_fill({"draft": garlic_pancakes, "duplicates": []}, profile) is None
+
+    # 5. Semantic embedding match flags conceptual duplicates even when title & ingredients differ.
+    import base64
+
+    from cookt import llm
+    from cookt.config import settings
+
+    vec = llm.normalize([1.0, 0.0, 0.0, 0.0])
+    emb_b64 = base64.b64encode(llm.pack(vec)).decode("ascii")
+    dupes = imports.find_duplicates(
+        db.get_conn(),
+        {
+            "document": pho_doc,
+            "method": "json-ld",
+            "embedding": emb_b64,
+            "embedding_model": settings.embedding_model,
+        },
+        vectors={"r1": vec},
+    )
+    assert any(d["recipe_id"] == "r1" and "semantic match" in d["reason"] for d in dupes)

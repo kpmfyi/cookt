@@ -103,6 +103,18 @@
 
 /* Phone, on a recipe: the page's Cook bar takes the bottom bar's place. */
 @media (max-width: 699px) {
+  .tab {
+    font-size: 0.68rem;
+    white-space: nowrap;
+    padding: 0 2px;
+  }
+  .badge {
+    min-width: 15px;
+    height: 15px;
+    margin-left: 2px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
   .shell[data-docked] .tabbar {
     display: none;
   }

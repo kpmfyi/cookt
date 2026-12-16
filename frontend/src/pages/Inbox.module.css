@@ -859,3 +859,249 @@
   font-weight: 500;
   color: var(--ink);
 }
+
+.gapBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  background: var(--cooked-soft, color-mix(in srgb, var(--ok) 14%, transparent));
+  border: 1px solid var(--cooked-border, color-mix(in srgb, var(--ok) 35%, transparent));
+  color: var(--cooked-ink, var(--ok));
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.undoBar {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
+  background: var(--ink);
+  color: var(--bg);
+  font-size: var(--fs--1);
+  box-shadow: var(--shadow-m, 0 8px 24px rgba(0, 0, 0, 0.22));
+}
+
+.undoBar button {
+  padding: 4px 12px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.triageDeck {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.triageDeckTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.shortcutHint {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+.shortcutHint kbd,
+.triageDeckActions kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--rule-strong);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.triageCard {
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+}
+
+.triageCardHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-4);
+  align-items: flex-start;
+}
+
+.triageCardThumb {
+  width: 112px;
+  height: 112px;
+  border-radius: var(--radius-m);
+  object-fit: cover;
+  flex: none;
+  background: var(--bg);
+}
+
+.triageCardBody {
+  display: grid;
+  gap: var(--s-3);
+  max-height: 46vh;
+  overflow-y: auto;
+}
+
+@media (min-width: 760px) {
+  .triageCardBody {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  }
+}
+
+.triageDeckActions {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: var(--s-2);
+  padding-top: var(--s-2);
+  border-top: 1px solid var(--rule);
+}
+
+.keepBtnBig,
+.discardBtnBig,
+.skipBtnBig {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 18px;
+  border-radius: var(--radius-pill);
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.keepBtnBig {
+  border: 1px solid var(--brand-border);
+  background: var(--brand);
+  color: var(--brand-on, #fff);
+}
+
+.keepBtnBig kbd {
+  background: color-mix(in srgb, #fff 18%, transparent);
+  border-color: color-mix(in srgb, #fff 35%, transparent);
+  color: inherit;
+}
+
+.discardBtnBig {
+  border: 1px solid color-mix(in srgb, var(--danger) 35%, var(--rule));
+  background: var(--bg);
+  color: var(--danger);
+}
+
+.skipBtnBig {
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink-soft);
+}
+
+.triageEmpty {
+  padding: var(--s-6) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  text-align: center;
+  display: grid;
+  gap: var(--s-2);
+  justify-items: center;
+}
+
+@media (max-width: 699px) {
+  .page {
+    padding: var(--s-3) var(--s-3) var(--s-8);
+    gap: var(--s-3);
+  }
+  .head {
+    padding-bottom: var(--s-3);
+  }
+  .triageToolbar {
+    padding: var(--s-2);
+    gap: var(--s-2);
+  }
+  .filterPills {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .filterPills::-webkit-scrollbar {
+    display: none;
+  }
+  .filterPills > * {
+    flex: none;
+  }
+  .toolbarRight {
+    width: 100%;
+    gap: 6px;
+  }
+  .queueSearch {
+    flex: 1 1 140px;
+    min-width: 0;
+  }
+  .queueSearch input {
+    width: 100%;
+  }
+  .keepAllBtn {
+    display: none;
+  }
+  .sheet,
+  .item {
+    padding: var(--s-3);
+  }
+  .shortcutHint,
+  .triageDeckActions kbd {
+    display: none;
+  }
+  .triageCard {
+    padding: var(--s-3);
+    gap: var(--s-3);
+  }
+  .triageCardThumb {
+    width: 72px;
+    height: 72px;
+  }
+  .triageDeckActions {
+    gap: 6px;
+  }
+  .keepBtnBig,
+  .discardBtnBig,
+  .skipBtnBig {
+    min-height: 46px;
+    padding: 0 12px;
+    font-size: 0.86rem;
+  }
+  .undoBar {
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 24px);
+  }
+}

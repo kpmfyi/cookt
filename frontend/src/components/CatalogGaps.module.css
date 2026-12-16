@@ -1,0 +1,277 @@
+.wrap {
+  display: grid;
+  gap: var(--s-4);
+}
+
+.summaryRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-2);
+}
+
+@media (min-width: 720px) {
+  .summaryRow {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.statCard {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  display: grid;
+  gap: 2px;
+}
+
+.statValue {
+  font-size: var(--fs-3);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.statLabel {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+}
+
+.callout,
+.panel {
+  padding: var(--s-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-l);
+  background: var(--panel);
+  display: grid;
+  gap: var(--s-3);
+}
+
+.calloutHead,
+.panelHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+
+.calloutHead h2,
+.panelHead h2 {
+  font-size: var(--fs-1);
+  font-weight: 700;
+}
+
+.sub {
+  font-size: 0.82rem;
+  color: var(--ink-soft);
+}
+
+.inboxLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 13px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.inlineLink {
+  border: 0;
+  background: transparent;
+  color: var(--brand-ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gapGroups {
+  display: grid;
+  gap: var(--s-3);
+}
+
+.gapGroup {
+  display: grid;
+  gap: 6px;
+}
+
+.gapLabel {
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.gapChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--rule);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gapChip:hover {
+  border-color: var(--brand-border);
+  color: var(--brand-ink);
+}
+
+.gapChip span {
+  font-size: 0.74rem;
+  font-variant-numeric: tabular-nums;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background: var(--panel);
+  color: var(--ink-soft);
+}
+
+.tableWrap {
+  overflow-x: auto;
+}
+
+.matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.86rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.matrix th,
+.matrix td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--rule);
+  text-align: right;
+}
+
+.matrix th:first-child,
+.matrix td:first-child {
+  text-align: left;
+}
+
+.matrix th {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.rowLink {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.rowLink:hover {
+  color: var(--brand-ink);
+}
+
+.cell[data-tone="zero"] {
+  color: var(--danger);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
+}
+
+.cell[data-tone="low"] {
+  color: var(--warn, var(--brand-ink));
+  font-weight: 600;
+  background: color-mix(in srgb, var(--brand) 7%, transparent);
+}
+
+.cell[data-tone="high"] {
+  font-weight: 700;
+}
+
+.totalCell {
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.twoCol {
+  display: grid;
+  gap: var(--s-4);
+}
+
+@media (min-width: 760px) {
+  .twoCol {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.bars {
+  display: grid;
+  gap: 8px;
+}
+
+.barRow {
+  display: grid;
+  grid-template-columns: 120px minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: var(--s-2);
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.84rem;
+  text-align: left;
+  cursor: pointer;
+  padding: 3px 0;
+}
+
+.barRow:hover .barLabel {
+  color: var(--brand-ink);
+}
+
+.barLabel {
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barTrack {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.barFill {
+  display: block;
+  height: 100%;
+  border-radius: var(--radius-pill);
+  background: var(--brand);
+}
+
+.barFill[data-thin] {
+  background: var(--danger);
+  opacity: 0.72;
+}
+
+.barCount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--ink-soft);
+}

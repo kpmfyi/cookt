@@ -7,6 +7,7 @@ import { applyLibrary, emptyQuery, rrf } from "./library";
 import { groupRecipesByPlace, placesForRecipe } from "./globeData";
 import { parseVoiceCommand } from "./handsFree";
 import { matchStepIngredients } from "./stepIngredients";
+import { findSubRecipes } from "./subRecipes";
 import { buildTasteMap } from "./tasteMap";
 import type { Recipe, RecipeDocument } from "./types";
 import { amountAndRest, convertTemps, displayLine } from "./units";
@@ -207,5 +208,38 @@ describe("handsFree & tasteMap", () => {
     const map = buildTasteMap([r1, r2, r3]);
     expect(map.nodes).toHaveLength(3);
     expect(map.edges.some((e) => (e.from === 0 && e.to === 1) || (e.from === 1 && e.to === 0))).toBe(true);
+  });
+});
+
+describe("subRecipes", () => {
+  it("matches building-block recipes in ingredient lines without false positives", () => {
+    const stock = recipe("stock", { course: ["sauce/condiment"] }, { title: "Homemade Chicken Stock" });
+    const crisp = recipe("crisp", { course: ["sauce/condiment"] }, { title: "Sichuan Chili Crisp" });
+    const chimichurri = recipe("chimi", { course: ["sauce/condiment"] }, { title: "Chimichurri" });
+    const garlicOil = recipe("goil", { course: ["sauce/condiment"] }, { title: "Garlic Oil" });
+    const main = recipe("main", { course: ["main"] }, {
+      title: "Steak with Noodles",
+      document: {
+        schema_version: 2,
+        title: "Steak with Noodles",
+        notes: [],
+        ingredient_sections: [{
+          id: "s1",
+          heading: null,
+          ingredients: [
+            { id: "i1", source_text: "2 cups chicken stock", name: "chicken stock" },
+            { id: "i2", source_text: "2 tbsp olive oil", name: "olive oil" },
+            { id: "i3", source_text: "3 tbsp chimichurri, for serving", name: "chimichurri" },
+            { id: "i4", source_text: "1 tbsp Sichuan chili crisp", name: "Sichuan chili crisp" },
+          ],
+        }],
+        instruction_sections: [{ id: "m1", heading: null, steps: [{ id: "st1", text: "Cook." }] }],
+      },
+    });
+    const matches = findSubRecipes(main, [main, stock, crisp, chimichurri, garlicOil]);
+    expect(matches.get("i1")?.id).toBe("stock");
+    expect(matches.has("i2")).toBe(false);
+    expect(matches.get("i3")?.id).toBe("chimi");
+    expect(matches.get("i4")?.id).toBe("crisp");
   });
 });

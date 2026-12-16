@@ -72,3 +72,10 @@ def import_job(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
     from .imports import run_import
 
     run_import(conn, payload["inbox_id"])
+
+
+@handler("analyze_inbox")
+def analyze_inbox_job(conn: sqlite3.Connection, payload: dict[str, Any]) -> None:
+    from .imports import analyze_inbox_item
+
+    analyze_inbox_item(conn, payload["inbox_id"], force=bool(payload.get("force")))
