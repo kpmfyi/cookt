@@ -69,14 +69,16 @@ export function Plan() {
   return (
     <div className={styles.page}>
       <header className={styles.head}>
-        <h1>Week</h1>
-        <div className={styles.weekNav}>
-          <button type="button" className={styles.iconButton} onClick={() => setStart(addDays(start, -7))} aria-label="Previous week"><Icon name="back" /></button>
-          <span className={styles.range}>{fmt(days[0], { month: "short", day: "numeric" })} – {fmt(days[6], { month: "short", day: "numeric" })}</span>
-          <button type="button" className={styles.iconButton} onClick={() => setStart(addDays(start, 7))} aria-label="Next week"><Icon name="next" /></button>
+        <div className={styles.headTop}>
+          <h1>Week</h1>
+          <div className={styles.weekNav}>
+            <button type="button" className={styles.iconButton} onClick={() => setStart(addDays(start, -7))} aria-label="Previous week"><Icon name="back" size={16} /></button>
+            <span className={styles.range}>{fmt(days[0], { month: "short", day: "numeric" })} – {fmt(days[6], { month: "short", day: "numeric" })}</span>
+            <button type="button" className={styles.iconButton} onClick={() => setStart(addDays(start, 7))} aria-label="Next week"><Icon name="next" size={16} /></button>
+          </div>
         </div>
         <button type="button" className={styles.primary} onClick={toShopping} disabled={!entries.length}>
-          <Icon name="cart" size={18} /> Shopping list from this week
+          <Icon name="cart" size={17} /> <span>Build shopping list</span>
         </button>
       </header>
       {notice && <p className={styles.notice} role="status">{notice} <a {...linkProps("/shop")}>Open list</a></p>}
@@ -104,43 +106,57 @@ export function Plan() {
               }}
             >
               <div className={styles.dayHead}>
-                <span className={styles.dayName}>{fmt(d, { weekday: "short" })}</span>
-                <span className={styles.date}>{fmt(d, { month: "short", day: "numeric" })}</span>
+                <div className={styles.dayLabel}>
+                  <span className={styles.dayName}>{fmt(d, { weekday: "short" })}</span>
+                  <span className={styles.date}>{fmt(d, { month: "short", day: "numeric" })}</span>
+                  {day === today && <span className={styles.todayTag}>Today</span>}
+                </div>
+                <button type="button" className={styles.addBtn} onClick={() => setPicker(day)} aria-label={`Add recipe to ${fmt(d, { weekday: "long" })}`}>
+                  <Icon name="plus" size={14} /> Add
+                </button>
               </div>
-              <ul className={styles.entries}>
-                {mine.map((entry) => {
-                  const servings = entry.servings ?? entry.recipe_servings ?? 4;
-                  const rec = byId.get(entry.recipe_id);
-                  const cuisine = rec?.tags.cuisine?.[0];
-                  const region = cuisineRegion(cuisine);
-                  return (
-                    <li key={entry.id} className={styles.entry} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.id)}>
-                      <a {...linkProps(`/r/${entry.slug}`)}>{entry.title}</a>
-                      {(cuisine || rec?.cooked) && (
-                        <div className={styles.entryBadges}>
-                          {cuisine && (
-                            <span className={styles.cuisinePill} data-region={region}>
-                              <span className={styles.cuisineDot} aria-hidden="true" />
-                              {cuisine.charAt(0).toUpperCase() + cuisine.slice(1)}
-                            </span>
-                          )}
-                          {rec?.cooked && <span className={styles.cookedPill}><Icon name="check" size={10} /> Cooked</span>}
+              {mine.length > 0 && (
+                <ul className={styles.entries}>
+                  {mine.map((entry) => {
+                    const servings = entry.servings ?? entry.recipe_servings ?? 4;
+                    const rec = byId.get(entry.recipe_id);
+                    const cuisine = rec?.tags.cuisine?.[0];
+                    const region = cuisineRegion(cuisine);
+                    return (
+                      <li key={entry.id} className={styles.entry} draggable onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.id)}>
+                        <div className={styles.entryHeader}>
+                          <a className={styles.entryTitle} {...linkProps(`/r/${entry.slug}`)}>{entry.title}</a>
+                          <button type="button" className={styles.removeBtn} onClick={() => remove(entry)} aria-label={`Remove ${entry.title}`}>
+                            <Icon name="close" size={15} />
+                          </button>
                         </div>
-                      )}
-                      <div className={styles.entryTools}>
-                        <button type="button" onClick={() => setServings(entry, Math.max(1, servings - 1))} aria-label="Fewer servings">−</button>
-                        <span className={styles.servings}>{servings} serv.</span>
-                        <button type="button" onClick={() => setServings(entry, servings + 1)} aria-label="More servings">+</button>
-                        <select aria-label="Move to day" value={day} onChange={(e) => move(entry, e.target.value)}>
-                          {days.map((o) => <option key={iso(o)} value={iso(o)}>{fmt(o, { weekday: "short" })}</option>)}
-                        </select>
-                        <button type="button" onClick={() => remove(entry)} aria-label="Remove"><Icon name="close" size={16} /></button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
-              <button type="button" className={styles.add} onClick={() => setPicker(day)}>+ Add a recipe</button>
+                        {(cuisine || rec?.cooked) && (
+                          <div className={styles.entryMeta}>
+                            {cuisine && (
+                              <span className={styles.cuisineInline} data-region={region}>
+                                <span className={styles.cuisineDot} aria-hidden="true" />
+                                {cuisine.charAt(0).toUpperCase() + cuisine.slice(1)}
+                              </span>
+                            )}
+                            {cuisine && rec?.cooked && <span> · </span>}
+                            {rec?.cooked && <span className={styles.cookedText}>Cooked</span>}
+                          </div>
+                        )}
+                        <div className={styles.entryTools}>
+                          <div className={styles.stepper} role="group" aria-label="Servings">
+                            <button type="button" onClick={() => setServings(entry, Math.max(1, servings - 1))} aria-label="Fewer servings">−</button>
+                            <span className={styles.servings}>{servings} serv</span>
+                            <button type="button" onClick={() => setServings(entry, servings + 1)} aria-label="More servings">+</button>
+                          </div>
+                          <select className={styles.daySelect} aria-label="Move to day" value={day} onChange={(e) => move(entry, e.target.value)}>
+                            {days.map((o) => <option key={iso(o)} value={iso(o)}>{fmt(o, { weekday: "short" })}</option>)}
+                          </select>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </Ticket>
           );
         })}

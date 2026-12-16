@@ -252,3 +252,35 @@
   font-size: var(--fs--1);
 }
 
+@media (max-width: 699px) {
+  .page {
+    padding: var(--s-3) var(--s-3) var(--s-8);
+    gap: var(--s-3);
+  }
+  .head {
+    padding-bottom: var(--s-3);
+    gap: var(--s-2);
+  }
+  .tabs {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .tabs button {
+    padding: 0 var(--s-2);
+  }
+  .items {
+    padding: 0 var(--s-3);
+    grid-template-columns: minmax(2.4em, max-content) 1fr auto;
+  }
+  .row {
+    column-gap: var(--s-2);
+    min-height: 48px;
+    padding: 10px 0;
+  }
+  .footer {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  }
+}
+

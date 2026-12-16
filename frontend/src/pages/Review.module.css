@@ -465,3 +465,22 @@ kbd {
   padding: var(--s-6) 0;
   font-size: var(--fs-1);
 }
+
+@media (max-width: 699px) {
+  .page {
+    padding: var(--s-3) var(--s-3) var(--s-8);
+  }
+  .segments {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .segments::-webkit-scrollbar {
+    display: none;
+  }
+  .segments > * {
+    flex: none;
+  }
+}
