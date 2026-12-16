@@ -13,6 +13,7 @@ import { canSpeak, getSpeechRecognition } from "../lib/handsFree";
 import { usePerson, useUnits } from "../lib/prefs";
 import { loadProgress, saveProgress } from "../lib/progress";
 import { back, linkProps, navigate } from "../lib/router";
+import { findSubRecipes } from "../lib/subRecipes";
 import { type FlatStep, useHandsFree } from "../lib/useHandsFree";
 import type { Recipe as RecipeT } from "../lib/types";
 import { RecipeExtras, RecipeMenu, type RecipeDetail } from "./RecipeExtras";
@@ -33,7 +34,7 @@ export function Recipe({ slug }: { slug: string }) {
   const recipe = findRecipe(state, slug);
   if (state.status === "loading") return null;
   if (!recipe) return <MissingRecipe slug={slug} />;
-  return <RecipeView key={recipe.id} recipe={recipe} />;
+  return <RecipeView key={recipe.id} recipe={recipe} catalog={state.catalog?.recipes ?? []} />;
 }
 
 function MissingRecipe({ slug }: { slug: string }) {
@@ -64,9 +65,10 @@ const BAND_MIN_WIDTH = 750;
 /** Past this many characters a title steps down one size on iPad, so it stays within 3–4 lines. */
 const LONG_TITLE = 34;
 
-function RecipeView({ recipe }: { recipe: RecipeT }) {
+function RecipeView({ recipe, catalog }: { recipe: RecipeT; catalog: RecipeT[] }) {
   const units = useUnits();
   const person = usePerson();
+  const subRecipes = useMemo(() => findSubRecipes(recipe, catalog), [recipe, catalog]);
   const [progress, setProgress] = useState(() => loadProgress(recipe.id));
   const [cookedOpen, setCookedOpen] = useState(false);
   const [justCooked, setJustCooked] = useState(false);
@@ -240,11 +242,14 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
               type="button"
               className={styles.cookedPill}
               aria-pressed={Boolean(recipe.cooked)}
+              aria-label={recipe.cooked ? `Cooked ${recipe.cooked.count} times` : "Mark cooked it"}
               disabled={cookingBusy}
               onClick={quickCooked}
             >
-              <Icon name="check" size={15} />
-              <span>{recipe.cooked ? (recipe.cooked.count > 1 ? `Cooked ${recipe.cooked.count}×` : "Cooked") : "Cooked it"}</span>
+              <Icon name="check" size={16} />
+              <span className={styles.cookedPillLabel}>
+                {recipe.cooked ? (recipe.cooked.count > 1 ? `Cooked ${recipe.cooked.count}×` : "Cooked") : "Cooked it"}
+              </span>
             </button>
             <button type="button" className={styles.iconButton} aria-pressed={favorite} aria-label={favorite ? "Remove favorite" : "Add favorite"} onClick={toggleFavorite}>
               <Icon name="heart" size={19} filled={favorite} />
@@ -350,7 +355,15 @@ function RecipeView({ recipe }: { recipe: RecipeT }) {
                 <ScaleControl quiet factor={progress.factor} servings={null} onFactor={(factor) => update({ factor })} />
               </div>
             )}
-            <IngredientList inline sections={doc.ingredient_sections} factor={progress.factor} units={units} checked={checked} onToggle={toggle} />
+            <IngredientList
+              inline
+              sections={doc.ingredient_sections}
+              factor={progress.factor}
+              units={units}
+              checked={checked}
+              onToggle={toggle}
+              subRecipes={subRecipes}
+            />
             {progress.checked.length > 0 && (
               <button type="button" className={styles.textButton} onClick={() => update({ checked: [] })}>Clear checks</button>
             )}

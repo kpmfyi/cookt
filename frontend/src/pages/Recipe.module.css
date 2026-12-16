@@ -169,12 +169,26 @@
   font-weight: 600;
 }
 
-.voicePillLabel {
+.voicePillLabel,
+.cookedPillLabel {
   display: none;
 }
 
+@media (max-width: 699px) {
+  .topActions {
+    gap: 4px;
+  }
+  .voicePill,
+  .cookedPill {
+    width: 38px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+
 @media (min-width: 700px) {
-  .voicePillLabel {
+  .voicePillLabel,
+  .cookedPillLabel {
     display: inline;
   }
 }

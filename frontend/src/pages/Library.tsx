@@ -2,13 +2,15 @@ import { lazy, Suspense, useDeferredValue, useEffect, useLayoutEffect, useMemo, 
 import { FacetPanel } from "../components/FacetBar";
 const CuisineGlobe = lazy(() => import("../components/CuisineGlobe").then((m) => ({ default: m.CuisineGlobe })));
 const TasteMap = lazy(() => import("../components/TasteMap").then((m) => ({ default: m.TasteMap })));
+const CatalogGaps = lazy(() => import("../components/CatalogGaps").then((m) => ({ default: m.CatalogGaps })));
 import { Icon } from "../components/Icon";
 import { PersonPicker } from "../components/PersonPicker";
-import { api, post } from "../lib/api";
-import { archiveToastStore, refreshCatalog, searchIds, useCatalog } from "../lib/catalog";
+import { api, del, post } from "../lib/api";
+import { archiveToastStore, patchRecipe, refreshCatalog, searchIds, useCatalog } from "../lib/catalog";
 import { formatMinutes } from "../lib/durations";
 import { cuisineRegion } from "../lib/globeData";
 import { applyLibrary, emptyQuery, FACETS, type Facet, libraryStore, type LibraryView, rrf, type Sort } from "../lib/library";
+import { usePerson } from "../lib/prefs";
 import { linkProps, onLeave } from "../lib/router";
 import { useStore } from "../lib/store";
 import type { Recipe } from "../lib/types";
@@ -113,12 +115,31 @@ function cookedBadge(recipe: Recipe, sort: Sort): string | null {
   return recipe.cooked.count > 1 ? `Cooked ${recipe.cooked.count}×` : "Cooked";
 }
 
+function useIsPhone(): boolean {
+  const [phone, setPhone] = useState(() =>
+    typeof window !== "undefined" && typeof window.matchMedia === "function"
+      ? window.matchMedia("(max-width: 699px)").matches
+      : false,
+  );
+  useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+    const mq = window.matchMedia("(max-width: 699px)");
+    const onChange = () => setPhone(mq.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+  return phone;
+}
+
 export function Library() {
   const state = useCatalog();
+  const person = usePerson();
+  const isPhone = useIsPhone();
   const query = useStore(libraryStore);
   const archived = useStore(archiveToastStore);
   const [text, setText] = useState(query.q);
   const [filtersOpen, setFiltersOpen] = useState(kept.filtersOpen);
+  const recentCookIds = useRef<Map<string, { entryId: string; prev: Recipe["cooked"] }>>(new Map());
   const deferred = useDeferredValue(text);
   const inputRef = useRef<HTMLInputElement>(null);
   const recipes = state.catalog?.recipes ?? [];
@@ -145,8 +166,12 @@ export function Library() {
   const effective = { ...query, sort: deferred.trim() ? query.sort : query.sort === "relevance" ? "recent" : query.sort } as typeof query;
   const result = useMemo(() => applyLibrary(recipes, effective, ranked), [recipes, ranked, effective.selected, effective.favorites, effective.cooked, effective.sort]);
   const lexicalSet = useMemo(() => new Set(lexical ?? []), [lexical]);
+  const rawView: LibraryView =
+    query.view === "grid" || query.view === "globe" || query.view === "map" || query.view === "gaps"
+      ? query.view
+      : "list";
   const view: LibraryView =
-    query.view === "grid" || query.view === "globe" || query.view === "map" ? query.view : "list";
+    isPhone && (rawView === "globe" || rawView === "map" || rawView === "gaps") ? "list" : rawView;
 
   const setQuery = (patch: Partial<typeof query>) => libraryStore.set({ ...libraryStore.get(), ...patch });
   const toggle = (facet: Facet, value: string) => {
@@ -241,6 +266,59 @@ export function Library() {
     refreshCatalog();
   }
 
+  async function toggleFavorite(recipe: Recipe) {
+    const isFav = recipe.favorites.includes(person) || (!person && recipe.favorites.length > 0);
+    const on = !isFav;
+    patchRecipe(recipe.id, {
+      favorites: on
+        ? [...recipe.favorites, person]
+        : recipe.favorites.filter((p) => p !== person && (person || p !== "")),
+    });
+    try {
+      if (!on && !person) {
+        await Promise.all(
+          recipe.favorites.map((p) => post(`/api/recipes/${recipe.id}/favorite`, { person_id: p, on: false })),
+        );
+      } else {
+        await post(`/api/recipes/${recipe.id}/favorite`, { person_id: person, on });
+      }
+    } finally {
+      refreshCatalog();
+    }
+  }
+
+  async function toggleCooked(recipe: Recipe) {
+    const recent = recentCookIds.current.get(recipe.id);
+    if (recent) {
+      recentCookIds.current.delete(recipe.id);
+      patchRecipe(recipe.id, { cooked: recent.prev });
+      try {
+        await del(`/api/cooklog/${recent.entryId}`);
+      } finally {
+        refreshCatalog();
+      }
+      return;
+    }
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const prev = recipe.cooked;
+    patchRecipe(recipe.id, { cooked: { count: (prev?.count ?? 0) + 1, last: today } });
+    try {
+      const res = await post<{ id?: string }>(`/api/recipes/${recipe.id}/cooked`, {
+        person_id: person || null,
+        cooked_on: today,
+        make_again: true,
+        note: null,
+        next_time: null,
+      });
+      if (res?.id) recentCookIds.current.set(recipe.id, { entryId: res.id, prev });
+    } catch {
+      patchRecipe(recipe.id, { cooked: prev });
+    } finally {
+      refreshCatalog();
+    }
+  }
+
   if (state.status === "loading") return <p className={styles.skeleton}>Loading recipes…</p>;
   if (state.status === "error") {
     return (
@@ -296,7 +374,7 @@ export function Library() {
             </button>
             <button
               type="button"
-              className={styles.viewBtn}
+              className={`${styles.viewBtn} ${styles.desktopOnly}`}
               aria-pressed={view === "globe"}
               aria-label="3D Globe view"
               title="3D World Globe"
@@ -306,13 +384,23 @@ export function Library() {
             </button>
             <button
               type="button"
-              className={styles.viewBtn}
+              className={`${styles.viewBtn} ${styles.desktopOnly}`}
               aria-pressed={view === "map"}
               aria-label="Taste Map view"
               title="Interactive Taste Map"
               onClick={() => setQuery({ view: "map" })}
             >
               <Icon name="constellation" size={16} />
+            </button>
+            <button
+              type="button"
+              className={`${styles.viewBtn} ${styles.desktopOnly}`}
+              aria-pressed={view === "gaps"}
+              aria-label="Catalog Gaps view"
+              title="Catalog Gaps & Insights"
+              onClick={() => setQuery({ view: "gaps" })}
+            >
+              <Icon name="chart" size={16} />
             </button>
           </div>
           <span className={styles.phoneOnly}><PersonPicker variant="compact" /></span>
@@ -471,6 +559,19 @@ export function Library() {
         <Suspense fallback={<p className={styles.skeleton}>Mapping flavors…</p>}>
           <TasteMap recipes={result.recipes} />
         </Suspense>
+      ) : view === "gaps" ? (
+        <Suspense fallback={<p className={styles.skeleton}>Analyzing catalog…</p>}>
+          <CatalogGaps
+            recipes={recipes}
+            onFilterFacet={(facet, value) =>
+              setQuery({
+                view: "list",
+                selected: { ...emptyQuery.selected, [facet]: [value] },
+              })
+            }
+            onOpenGlobe={() => setQuery({ view: "globe" })}
+          />
+        </Suspense>
       ) : (
         <ul ref={listRef} className={view === "grid" ? styles.grid : styles.list}>
           {result.recipes.slice(0, shown).map((recipe, i, shownList) => {
@@ -520,49 +621,88 @@ export function Library() {
                 </li>,
               ];
             }
+            const isFav = recipe.favorites.includes(person) || (!person && recipe.favorites.length > 0);
+            const isCooked = Boolean(recipe.cooked);
+            const secondaryParts = [
+              course ? cap(course) : null,
+              protein ? cap(protein) : diet ? cap(diet) : null,
+              isRelated ? "Related" : null,
+              recipe.cooked && recipe.cooked.count > 1 && effective.sort !== "last-cooked" ? `${recipe.cooked.count}×` : null,
+              fact,
+            ].filter(Boolean) as string[];
+            const phoneParts = [
+              course ? cap(course) : null,
+              time,
+              recipe.cooked && recipe.cooked.count > 1 && effective.sort !== "last-cooked" ? `${recipe.cooked.count}×` : null,
+              fact,
+            ].filter(Boolean) as string[];
             return (
             <li key={recipe.id} className={styles.item} data-heading={heading ?? undefined}>
               {heading && <h2 className={`${styles.group} ${heading.length === 1 ? styles.letter : ""}`}>{heading}</h2>}
-              <a className={styles.link} {...linkProps(`/r/${recipe.slug}`)}>
-                {recipe.image ? (
-                  <img className={styles.photo} src={recipe.image.thumb} alt="" width={56} height={56} loading="lazy" decoding="async" />
-                ) : (
-                  <span className={styles.glyphTile} data-region={region} aria-hidden="true">
-                    <Icon name={courseGlyph(course)} size={21} />
-                  </span>
-                )}
-                <div className={styles.rowMain}>
-                  <h3 className={styles.title}>{recipe.title}</h3>
-                  <div className={styles.badges}>
-                    {isRelated && <span className={styles.metaTag}>Related</span>}
-                    {cuisine && (
-                      <span className={styles.cuisinePill} data-region={region}>
-                        <span className={styles.cuisineDot} aria-hidden="true" />
-                        {cap(cuisine)}
-                      </span>
-                    )}
-                    {course && <span className={styles.metaTag}>{cap(course)}</span>}
-                    {protein ? (
-                      <span className={styles.metaTag}>{cap(protein)}</span>
-                    ) : diet ? (
-                      <span className={styles.metaTag}>{cap(diet)}</span>
-                    ) : null}
-                    {cooked && <span className={styles.cookedPill}><Icon name="check" size={11} /> {cooked}</span>}
-                    {fact && <span className={styles.fact}>{fact}</span>}
-                  </div>
-                </div>
-                <div className={styles.rowRight}>
-                  {time && (
-                    <span className={styles.time}>
-                      <Icon name="clock" size={13} />
-                      <span>{time}</span>
+              <div className={styles.row}>
+                <a className={styles.link} {...linkProps(`/r/${recipe.slug}`)}>
+                  {recipe.image ? (
+                    <img className={styles.photo} src={recipe.image.thumb} alt="" width={56} height={56} loading="lazy" decoding="async" />
+                  ) : (
+                    <span className={styles.glyphTile} data-region={region} aria-hidden="true">
+                      <Icon name={courseGlyph(course)} size={20} />
                     </span>
                   )}
-                  {recipe.favorites.length > 0 && (
-                    <span className={styles.fav}><Icon name="heart" filled label="Favorite" size={15} /></span>
-                  )}
+                  <div className={styles.rowMain}>
+                    <h3 className={styles.title}>{recipe.title}</h3>
+                    <div className={styles.metaLine}>
+                      {cuisine && (
+                        <span className={styles.cuisineInline} data-region={region}>
+                          <span className={styles.cuisineDot} aria-hidden="true" />
+                          <span>{cap(cuisine)}</span>
+                        </span>
+                      )}
+                      {secondaryParts.length > 0 && (
+                        <span className={styles.metaDesktop}>
+                          {cuisine ? " · " : ""}
+                          {secondaryParts.join(" · ")}
+                        </span>
+                      )}
+                      {phoneParts.length > 0 && (
+                        <span className={styles.metaPhone}>
+                          {cuisine ? " · " : ""}
+                          {phoneParts.join(" · ")}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                  <div className={styles.rowRight}>
+                    {time && (
+                      <span className={styles.time}>
+                        <Icon name="clock" size={13} />
+                        <span>{time}</span>
+                      </span>
+                    )}
+                  </div>
+                </a>
+                <div className={styles.rowActions}>
+                  <button
+                    type="button"
+                    className={`${styles.rowActionBtn} ${styles.rowCookedBtn}`}
+                    aria-pressed={isCooked}
+                    aria-label={isCooked ? `Logged cooked: ${recipe.title}` : `Mark cooked: ${recipe.title}`}
+                    title={recentCookIds.current.has(recipe.id) ? "Undo cooked" : isCooked ? "Cooked it (tap to log again)" : "Mark cooked it"}
+                    onClick={() => void toggleCooked(recipe)}
+                  >
+                    <Icon name="check" size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className={`${styles.rowActionBtn} ${styles.rowFavBtn}`}
+                    aria-pressed={isFav}
+                    aria-label={isFav ? `Remove favorite: ${recipe.title}` : `Favorite: ${recipe.title}`}
+                    title={isFav ? "Remove favorite" : "Favorite"}
+                    onClick={() => void toggleFavorite(recipe)}
+                  >
+                    <Icon name="heart" filled={isFav} size={16} />
+                  </button>
                 </div>
-              </a>
+              </div>
             </li>
             );
           })}

@@ -34,6 +34,7 @@ interface Draft {
   upload_images?: string[];
   total_minutes?: number | null;
   yield_text?: string | null;
+  tags?: { course?: string[]; cuisine?: string[]; protein?: string[]; diet?: string[] };
 }
 interface Item {
   id: string;
@@ -45,6 +46,7 @@ interface Item {
   duplicates: { recipe_id: string; title: string; reason: string }[];
   fit_score?: number;
   fit_reason?: string;
+  fills_gap?: string | null;
   created_at: string;
 }
 const WORKING = new Set(["queued", "uploading", "fetching", "extracting"]);
@@ -56,7 +58,7 @@ const STATUS_LABEL: Record<string, string> = {
 /** Items per page: a whole imported cookbook can be waiting, and every item renders its draft. */
 const PAGE = 200;
 
-type QueueFilter = "all" | "ready" | "dupes" | "failed";
+type QueueFilter = "all" | "ready" | "gaps" | "dupes" | "failed";
 type QueueSort = "best" | "newest";
 
 export function Inbox() {
@@ -67,13 +69,28 @@ export function Inbox() {
   const [offline, setOffline] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [savingAll, setSavingAll] = useState(false);
+  const [clearingDupes, setClearingDupes] = useState(false);
   const [importOpen, setImportOpen] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<QueueFilter>("all");
   const [sort, setSort] = useState<QueueSort>("best");
   const [search, setSearch] = useState("");
+  const [triageMode, setTriageMode] = useState(false);
+  const [skippedIds, setSkippedIds] = useState<Set<string>>(() => new Set());
+  const [undoItem, setUndoItem] = useState<{ id: string; title: string } | null>(null);
+  const undoTimer = useRef<number | null>(null);
   const person = usePerson();
   const { query } = useLocation();
   const highlight = query.get("item");
+
+  const announceUndo = useCallback((id: string, title: string) => {
+    setUndoItem({ id, title });
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndoItem(null), 7000);
+  }, []);
+
+  useEffect(() => () => {
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+  }, []);
 
   const load = useCallback(async () => {
     try {
@@ -99,6 +116,7 @@ export function Inbox() {
   }, [busy, load]);
 
   const readyItems = useMemo(() => items.filter((item) => item.status === "ready"), [items]);
+  const gapItems = useMemo(() => readyItems.filter((item) => Boolean(item.fills_gap)), [readyItems]);
   const dupeItems = useMemo(() => items.filter((item) => item.duplicates.length > 0), [items]);
   const failedItems = useMemo(() => items.filter((item) => item.status === "failed"), [items]);
   const cleanReady = useMemo(
@@ -115,6 +133,7 @@ export function Inbox() {
   const visibleItems = useMemo(() => {
     let pool = items;
     if (filter === "ready") pool = readyItems;
+    else if (filter === "gaps") pool = gapItems;
     else if (filter === "dupes") pool = dupeItems;
     else if (filter === "failed") pool = failedItems;
     const q = search.trim().toLowerCase();
@@ -128,7 +147,12 @@ export function Inbox() {
         .toLowerCase();
       return title.includes(q) || site.includes(q) || ings.includes(q);
     });
-  }, [items, readyItems, dupeItems, failedItems, filter, search]);
+  }, [items, readyItems, gapItems, dupeItems, failedItems, filter, search]);
+
+  const triageDeck = useMemo(
+    () => visibleItems.filter((item) => item.status === "ready" && item.draft && !skippedIds.has(item.id)),
+    [visibleItems, skippedIds],
+  );
 
   const showImport = importOpen ?? (!loaded || items.length === 0);
 
@@ -145,6 +169,32 @@ export function Inbox() {
       setSavingAll(false);
     }
   }
+
+  async function dismissAllDupes() {
+    if (clearingDupes || dupeItems.length === 0) return;
+    setClearingDupes(true);
+    try {
+      await post("/api/inbox/dismiss-dupes", {});
+      await load();
+    } finally {
+      setClearingDupes(false);
+    }
+  }
+
+  const undoDiscard = useCallback(async () => {
+    if (!undoItem) return;
+    const target = undoItem;
+    setUndoItem(null);
+    if (undoTimer.current) window.clearTimeout(undoTimer.current);
+    await post(`/api/inbox/${target.id}/restore`, {});
+    setSkippedIds((prev) => {
+      if (!prev.has(target.id)) return prev;
+      const next = new Set(prev);
+      next.delete(target.id);
+      return next;
+    });
+    await load();
+  }, [undoItem, load]);
 
   return (
     <div className={styles.page}>
@@ -184,6 +234,11 @@ export function Inbox() {
                 Ready <span className={styles.pillCount}>{readyItems.length}</span>
               </button>
             )}
+            {gapItems.length > 0 && (
+              <button type="button" className={styles.filterPill} aria-pressed={filter === "gaps"} onClick={() => setFilter("gaps")}>
+                Fills gap <span className={styles.pillCount}>{gapItems.length}</span>
+              </button>
+            )}
             {dupeItems.length > 0 && (
               <button type="button" className={styles.filterPill} aria-pressed={filter === "dupes"} onClick={() => setFilter("dupes")}>
                 Duplicates <span className={styles.pillCount}>{dupeItems.length}</span>
@@ -196,6 +251,16 @@ export function Inbox() {
             )}
           </div>
           <div className={styles.toolbarRight}>
+            {readyItems.length > 0 && (
+              <button
+                type="button"
+                className={styles.filterPill}
+                aria-pressed={triageMode}
+                onClick={() => { setTriageMode((v) => !v); setSkippedIds(new Set()); }}
+              >
+                {triageMode ? "List view" : "Speed triage"}
+              </button>
+            )}
             <div className={styles.sortSeg} role="group" aria-label="Sort queue">
               <button type="button" aria-pressed={sort === "best"} onClick={() => setSort("best")}>Best fit</button>
               <button type="button" aria-pressed={sort === "newest"} onClick={() => setSort("newest")}>Newest</button>
@@ -211,6 +276,11 @@ export function Inbox() {
                 />
               </label>
             )}
+            {dupeItems.length > 0 && (
+              <button type="button" className={styles.discardBtn} disabled={clearingDupes} onClick={dismissAllDupes}>
+                <Icon name="trash" size={15} /> {clearingDupes ? "Clearing…" : `Dismiss dupes (${dupeItems.length})`}
+              </button>
+            )}
             {cleanReady.length >= 2 && (
               <button type="button" className={styles.keepAllBtn} disabled={savingAll} onClick={saveAllClean}>
                 <Icon name="check" size={15} /> {savingAll ? "Keeping…" : `Keep all clean (${cleanReady.length})`}
@@ -220,18 +290,45 @@ export function Inbox() {
         </div>
       )}
 
-      <div className={styles.list}>
-        {visibleItems.map((item) => (
-          <InboxItem key={item.id} item={item} onChange={load} highlight={item.id === highlight} batchMode={items.length > 1} />
-        ))}
-      </div>
-      {items.length > 0 && visibleItems.length === 0 && (
+      {triageMode ? (
+        <SpeedTriageDeck
+          deck={triageDeck}
+          skippedCount={skippedIds.size}
+          person={person}
+          onSkip={(id) => setSkippedIds((prev) => new Set(prev).add(id))}
+          onResetSkipped={() => setSkippedIds(new Set())}
+          onDiscarded={announceUndo}
+          onUndo={undoItem ? undoDiscard : undefined}
+          onChange={load}
+          onExit={() => setTriageMode(false)}
+        />
+      ) : (
+        <div className={styles.list}>
+          {visibleItems.map((item) => (
+            <InboxItem
+              key={item.id}
+              item={item}
+              onChange={load}
+              onDiscarded={announceUndo}
+              highlight={item.id === highlight}
+              batchMode={items.length > 1}
+            />
+          ))}
+        </div>
+      )}
+      {!triageMode && items.length > 0 && visibleItems.length === 0 && (
         <p className={styles.notice}>No queued items match this filter.</p>
       )}
-      {total > items.length && (
+      {!triageMode && total > items.length && (
         <button type="button" className={`${styles.secondary} ${styles.more}`} onClick={() => setShown((n) => n + PAGE)}>
           Show {Math.min(PAGE, total - items.length)} more ({total - items.length} waiting)
         </button>
+      )}
+      {undoItem && (
+        <div className={styles.undoBar} role="status">
+          <span>Discarded <b>{undoItem.title}</b></span>
+          <button type="button" onClick={undoDiscard}>Undo</button>
+        </div>
       )}
       {!offline && items.length === 0 && (
         <p className={styles.notice}>Nothing waiting. Share a link from Safari (Share → cookt), paste a recipe, or photograph a cookbook page.</p>
@@ -258,6 +355,7 @@ function ImportPanel({ onQueued }: { onQueued: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [existing, setExisting] = useState<{ kind: "recipe" | "inbox"; id: string; title: string; slug?: string } | null>(null);
   const person = usePerson();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -266,13 +364,42 @@ function ImportPanel({ onQueued }: { onQueued: () => void }) {
     setText("");
     setHtml(null);
     setFiles([]);
+    setExisting(null);
   };
 
-  async function submit(event: React.FormEvent) {
-    event.preventDefault();
+  async function submitUrl(force: boolean) {
     setBusy(true);
     setError("");
     setNotice("");
+    setExisting(null);
+    try {
+      const res = await post<{ id: string; already_exists?: { kind: "recipe" | "inbox"; id: string; title: string; slug?: string } }>(
+        "/api/import/url",
+        { url, person_id: person || null, force },
+      );
+      if (res.already_exists) {
+        setExisting(res.already_exists);
+        return;
+      }
+      reset();
+      onQueued();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (mode === "url") {
+      await submitUrl(false);
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    setExisting(null);
     try {
       if (mode === "epub") {
         const form = new FormData();
@@ -283,8 +410,7 @@ function ImportPanel({ onQueued }: { onQueued: () => void }) {
         if (result.already_imported) parts.push(`${result.already_imported} were already imported`);
         if (result.skipped) parts.push(`${result.skipped} ingredient lists had no method and were left out`);
         setNotice(`${parts.join("; ")}.`);
-      } else if (mode === "url") await post("/api/import/url", { url, person_id: person || null });
-      else if (mode === "paste") await post("/api/import/text", { text, html, person_id: person || null });
+      } else if (mode === "paste") await post("/api/import/text", { text, html, person_id: person || null });
       else {
         const form = new FormData();
         if (mode === "paprika") {
@@ -390,6 +516,19 @@ function ImportPanel({ onQueued }: { onQueued: () => void }) {
         )}
         {error && <p className={styles.error} role="alert">{error}</p>}
         {notice && <p className={styles.hint} role="status">{notice}</p>}
+        {existing && (
+          <div className={styles.dupes} role="status">
+            <b>{existing.kind === "recipe" ? "Already in your library:" : "Already waiting in your inbox:"}</b>{" "}
+            {existing.kind === "recipe" ? (
+              <a {...linkProps(`/r/${existing.slug ?? existing.id}`)}>{existing.title}</a>
+            ) : (
+              <span>{existing.title}</span>
+            )}{" "}
+            <button type="button" className={styles.inspectBtn} disabled={busy} onClick={() => submitUrl(true)}>
+              Import anyway
+            </button>
+          </div>
+        )}
       </form>
     </section>
   );
@@ -401,7 +540,19 @@ function stepFlags(status: string) {
   return order.map((name, i) => ({ name, on: at >= i || status === "ready" }));
 }
 
-function InboxItem({ item, onChange, highlight, batchMode }: { item: Item; onChange: () => void; highlight: boolean; batchMode: boolean }) {
+function InboxItem({
+  item,
+  onChange,
+  onDiscarded,
+  highlight,
+  batchMode,
+}: {
+  item: Item;
+  onChange: () => void;
+  onDiscarded: (id: string, title: string) => void;
+  highlight: boolean;
+  batchMode: boolean;
+}) {
   const person = usePerson();
   const draft = item.draft;
   const doc = draft?.document;
@@ -426,7 +577,12 @@ function InboxItem({ item, onChange, highlight, batchMode }: { item: Item; onCha
     draft?.image_urls?.[0] ??
     (item.input.images?.[0] ? `/api/inbox-uploads/${item.id}/${item.input.images[0]}` : null);
   const timeLabel = formatMinutes(draft?.total_minutes ?? null);
+  const tagFacts = [
+    ...(draft?.tags?.cuisine ?? []).slice(0, 1),
+    ...(draft?.tags?.course ?? []).slice(0, 1).map((c) => c.charAt(0).toUpperCase() + c.slice(1)),
+  ];
   const facts = [
+    ...tagFacts,
     draft?.source_site ?? (draft ? `via ${draft.method}` : null),
     timeLabel,
     doc?.yield_text ?? draft?.yield_text ?? null,
@@ -452,6 +608,7 @@ function InboxItem({ item, onChange, highlight, batchMode }: { item: Item; onCha
     setBusy(true);
     try {
       await post(`/api/inbox/${item.id}/dismiss`, {});
+      onDiscarded(item.id, title);
       onChange();
     } finally {
       setBusy(false);
@@ -480,6 +637,9 @@ function InboxItem({ item, onChange, highlight, batchMode }: { item: Item; onCha
               )}
               {item.duplicates.length > 0 && <span className={styles.warnBadge}>Possible duplicate</span>}
               {uncertain.size > 0 && <span className={styles.warnBadge}>{uncertain.size} uncertain</span>}
+              {item.fills_gap && item.duplicates.length === 0 && (
+                <span className={styles.gapBadge}>{item.fills_gap}</span>
+              )}
               {item.status === "ready" && item.fit_score != null && item.duplicates.length === 0 && (
                 <span className={styles.fitBadge} data-high={item.fit_score >= 75 || undefined}>
                   <b>{item.fit_score}</b>
@@ -666,5 +826,213 @@ function DraftEditor({ itemId, doc, onDone }: { itemId: string; doc: RecipeDocum
         <button type="button" className={styles.secondary} onClick={onDone}>Cancel</button>
       </div>
     </div>
+  );
+}
+
+function SpeedTriageDeck({
+  deck,
+  skippedCount,
+  person,
+  onSkip,
+  onResetSkipped,
+  onDiscarded,
+  onUndo,
+  onChange,
+  onExit,
+}: {
+  deck: Item[];
+  skippedCount: number;
+  person: string | null;
+  onSkip: (id: string) => void;
+  onResetSkipped: () => void;
+  onDiscarded: (id: string, title: string) => void;
+  onUndo?: () => void;
+  onChange: () => void;
+  onExit: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const current = deck[0] ?? null;
+
+  const keepCurrent = useCallback(async () => {
+    if (!current || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await post(`/api/inbox/${current.id}/save`, { merge_into: null, person_id: person || null });
+      refreshCatalog();
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [current, busy, person, onChange]);
+
+  const discardCurrent = useCallback(async () => {
+    if (!current || busy) return;
+    const title = current.draft?.document.title ?? current.input.title ?? "Recipe";
+    setBusy(true);
+    setError("");
+    try {
+      await post(`/api/inbox/${current.id}/dismiss`, {});
+      onDiscarded(current.id, title);
+      onChange();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }, [current, busy, onDiscarded, onChange]);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      const k = e.key.toLowerCase();
+      if (k === "k") {
+        e.preventDefault();
+        void keepCurrent();
+      } else if (k === "d") {
+        e.preventDefault();
+        void discardCurrent();
+      } else if (k === "s" || e.key === "ArrowRight") {
+        if (current) {
+          e.preventDefault();
+          onSkip(current.id);
+        }
+      } else if (k === "z" && onUndo) {
+        e.preventDefault();
+        onUndo();
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        onExit();
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [keepCurrent, discardCurrent, current, onSkip, onUndo, onExit]);
+
+  if (!current || !current.draft) {
+    return (
+      <section className={styles.triageEmpty}>
+        <h2>You reached the end of this queue</h2>
+        <p className={styles.meta}>
+          {skippedCount > 0 ? `${skippedCount} skipped item${skippedCount === 1 ? "" : "s"} left to review.` : "Everything in this filter is handled."}
+        </p>
+        <div className={styles.actions}>
+          {skippedCount > 0 && (
+            <button type="button" className={styles.keepBtn} onClick={onResetSkipped}>
+              Review skipped ({skippedCount})
+            </button>
+          )}
+          <button type="button" className={styles.secondary} onClick={onExit}>Back to list</button>
+        </div>
+      </section>
+    );
+  }
+
+  const draft = current.draft;
+  const doc = draft.document;
+  const allIngredients = doc.ingredient_sections.flatMap((s) => s.ingredients);
+  const allSteps = doc.instruction_sections.flatMap((s) => s.steps);
+  const thumb =
+    draft.image_urls?.[0] ??
+    (current.input.images?.[0] ? `/api/inbox-uploads/${current.id}/${current.input.images[0]}` : null);
+  const timeLabel = formatMinutes(draft.total_minutes ?? null);
+  const tagFacts = [
+    ...(draft.tags?.cuisine ?? []).slice(0, 1),
+    ...(draft.tags?.course ?? []).slice(0, 1).map((c) => c.charAt(0).toUpperCase() + c.slice(1)),
+  ];
+  const facts = [
+    ...tagFacts,
+    draft.source_site ?? `via ${draft.method}`,
+    timeLabel,
+    doc.yield_text ?? draft.yield_text ?? null,
+    `${allIngredients.length} ing · ${allSteps.length} steps`,
+  ].filter(Boolean);
+
+  return (
+    <section className={styles.triageDeck} aria-label="Speed triage">
+      <div className={styles.triageDeckTop}>
+        <span className={styles.queueCount}>{deck.length} left in deck</span>
+        <span className={styles.shortcutHint}>
+          <kbd>K</kbd> Keep · <kbd>D</kbd> Discard · <kbd>→</kbd> Skip {onUndo && <>· <kbd>Z</kbd> Undo</>} · <kbd>Esc</kbd> Exit
+        </span>
+      </div>
+
+      <article className={styles.triageCard}>
+        <div className={styles.triageCardHead}>
+          {thumb && <img className={styles.triageCardThumb} src={thumb} alt="" decoding="async" />}
+          <div className={styles.triageMain}>
+            <div className={styles.triageTitleLine}>
+              <h2>{doc.title}</h2>
+              {current.duplicates.length > 0 && <span className={styles.warnBadge}>Possible duplicate</span>}
+              {current.fills_gap && current.duplicates.length === 0 && (
+                <span className={styles.gapBadge}>{current.fills_gap}</span>
+              )}
+              {current.fit_score != null && current.duplicates.length === 0 && (
+                <span className={styles.fitBadge} data-high={current.fit_score >= 75 || undefined}>
+                  <b>{current.fit_score}</b>
+                  {current.fit_reason && <span>· {current.fit_reason}</span>}
+                </span>
+              )}
+            </div>
+            <p className={styles.meta}>{facts.join(" · ")}</p>
+            {draft.source_url && (
+              <p className={styles.meta}>
+                <a href={draft.source_url} target="_blank" rel="noreferrer">{draft.source_url}</a>
+              </p>
+            )}
+          </div>
+        </div>
+
+        {current.duplicates.length > 0 && (
+          <div className={styles.dupes}>
+            <b>Already in your recipes:</b>{" "}
+            {current.duplicates.map((d, i) => (
+              <span key={d.recipe_id}>
+                {i > 0 && " · "}
+                <a {...linkProps(`/r/${d.recipe_id}`)}>{d.title}</a> ({d.reason})
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div className={styles.triageCardBody}>
+          <div className={styles.previewCol}>
+            <h3>Ingredients ({allIngredients.length})</h3>
+            <ul className={styles.draftList}>
+              {allIngredients.map((ing) => (
+                <li key={ing.id}>{ing.source_text}</li>
+              ))}
+            </ul>
+          </div>
+          <div className={styles.previewCol}>
+            <h3>Method ({allSteps.length})</h3>
+            <ol className={styles.draftList}>
+              {allSteps.map((step) => (
+                <li key={step.id}>{step.text}</li>
+              ))}
+            </ol>
+          </div>
+        </div>
+
+        {error && <p className={styles.error} role="alert">{error}</p>}
+
+        <div className={styles.triageDeckActions}>
+          <button type="button" className={styles.discardBtnBig} disabled={busy} onClick={discardCurrent}>
+            <Icon name="trash" size={18} /> Discard <kbd>D</kbd>
+          </button>
+          <button type="button" className={styles.skipBtnBig} disabled={busy} onClick={() => onSkip(current.id)}>
+            Skip <kbd>→</kbd>
+          </button>
+          <button type="button" className={styles.keepBtnBig} disabled={busy} onClick={keepCurrent}>
+            <Icon name="check" size={18} /> Keep <kbd>K</kbd>
+          </button>
+        </div>
+      </article>
+    </section>
   );
 }

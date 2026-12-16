@@ -1,5 +1,7 @@
+import { Icon } from "./Icon";
+import { linkProps } from "../lib/router";
 import { amountAndRest, displayLine, type UnitMode } from "../lib/units";
-import type { IngredientSection } from "../lib/types";
+import type { IngredientSection, Recipe } from "../lib/types";
 import styles from "./IngredientList.module.css";
 
 interface Props {
@@ -11,10 +13,12 @@ interface Props {
   big?: boolean;
   /** Recipe page: the amount leads the line in bold and wrapped lines hang under the first word. */
   inline?: boolean;
+  /** Optional map of ingredient ID -> matching building-block recipe in the household library. */
+  subRecipes?: Map<string, Recipe>;
 }
 
 /** The mise card: quantities in a fixed tabular column so amounts align like a prep list. */
-export function IngredientList({ sections, factor, units, checked, onToggle, big, inline }: Props) {
+export function IngredientList({ sections, factor, units, checked, onToggle, big, inline, subRecipes }: Props) {
   return (
     <div className={[big && styles.big, inline && styles.inline].filter(Boolean).join(" ") || undefined}>
       {sections.map((section) => (
@@ -24,6 +28,7 @@ export function IngredientList({ sections, factor, units, checked, onToggle, big
             {section.ingredients.map((item) => {
               const [amount, rest] = amountAndRest(displayLine(item, factor, units));
               const done = checked.has(item.id);
+              const sub = subRecipes?.get(item.id);
               return (
                 <li key={item.id}>
                   <button
@@ -37,6 +42,14 @@ export function IngredientList({ sections, factor, units, checked, onToggle, big
                     {inline && amount ? " " : null}
                     <span className={styles.text}>{rest}</span>
                   </button>
+                  {sub && (
+                    <div className={styles.subRow}>
+                      <a className={styles.subLink} {...linkProps(`/r/${sub.slug}`)}>
+                        <Icon name="link" size={12} />
+                        <span>{sub.title}</span>
+                      </a>
+                    </div>
+                  )}
                 </li>
               );
             })}

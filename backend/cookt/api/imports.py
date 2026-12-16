@@ -10,7 +10,7 @@ from fastapi import APIRouter, File, Form, HTTPException, Query, Request, Upload
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
-from .. import db, imports
+from .. import db, imports, jobs, search
 from ..config import settings
 from ..images import detect_image_media_type
 
@@ -24,6 +24,7 @@ def _conn():
 class UrlImport(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
     person_id: str | None = None
+    force: bool = False
 
 
 @router.post("/api/import/url")
@@ -31,7 +32,12 @@ def import_url(body: UrlImport) -> dict[str, Any]:
     url = body.url.strip()
     if not url.startswith(("http://", "https://")):
         url = "https://" + url
-    return {"id": imports.create(_conn(), "url", {"url": url}, person_id=body.person_id)}
+    conn = _conn()
+    if not body.force:
+        existing = imports.find_existing_url(conn, url)
+        if existing is not None:
+            return {"id": existing["id"], "already_exists": existing}
+    return {"id": imports.create(conn, "url", {"url": url}, person_id=body.person_id)}
 
 
 class TextImport(BaseModel):
@@ -245,15 +251,14 @@ def list_inbox(
     total = conn.execute(f"SELECT COUNT(*) FROM inbox {where}").fetchone()[0]
     if sort == "best":
         # Score across the full waiting queue so page 1 always surfaces the highest-value recipes.
-        rows = conn.execute(
-            f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id"
-        ).fetchall()
+        rows = conn.execute(f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id").fetchall()
     else:
         rows = conn.execute(
             f"SELECT * FROM inbox {where} ORDER BY created_at DESC, id LIMIT ? OFFSET ?",
             (limit, offset),
         ).fetchall()
     recipe_index = imports.build_recipe_index(conn) if rows else []
+    recipe_vectors = search.recipe_vectors(conn) if rows else {}
     profile = imports.build_taste_profile(recipe_index) if rows else None
     items = []
     for row in rows:
@@ -262,7 +267,7 @@ def list_inbox(
             doc = item["draft"]["document"]
             if item["status"] != "saved":
                 item["duplicates"] = imports.find_duplicates(
-                    conn, item["draft"], index=recipe_index
+                    conn, item["draft"], index=recipe_index, vectors=recipe_vectors
                 )
             item["summary"] = {
                 "title": doc["title"],
@@ -273,6 +278,9 @@ def list_inbox(
             fit_score, fit_reason = imports.score_inbox_item(item, profile)
             item["fit_score"] = fit_score
             item["fit_reason"] = fit_reason
+            item["fills_gap"] = imports.detect_gap_fill(item, profile)
+        if item["draft"] and "embedding" in item["draft"]:
+            item["draft"] = {k: v for k, v in item["draft"].items() if k != "embedding"}
         items.append(item)
     if sort == "best":
         items.sort(
@@ -354,6 +362,42 @@ def retry_inbox(inbox_id: str) -> dict[str, Any]:
 def dismiss_inbox(inbox_id: str) -> dict[str, Any]:
     imports.set_status(_conn(), inbox_id, "dismissed")
     return {"ok": True}
+
+
+@router.post("/api/inbox/{inbox_id}/restore")
+def restore_inbox(inbox_id: str) -> dict[str, Any]:
+    restored = imports.restore(_conn(), inbox_id)
+    if restored is None:
+        raise HTTPException(404, "not found")
+    return {"ok": True, **restored}
+
+
+@router.post("/api/inbox/dismiss-dupes")
+def dismiss_inbox_dupes() -> dict[str, Any]:
+    ids = imports.dismiss_duplicates(_conn())
+    return {"ok": True, "dismissed": len(ids), "ids": ids}
+
+
+@router.post("/api/inbox/analyze")
+def analyze_inbox_queue(force: bool = False) -> dict[str, Any]:
+    """Enqueue semantic pre-tagging + embedding for waiting ready inbox items."""
+    conn = _conn()
+    rows = conn.execute(
+        "SELECT id, draft FROM inbox WHERE status = 'ready' AND draft IS NOT NULL"
+    ).fetchall()
+    queued = 0
+    for row in rows:
+        draft = db.loads(row["draft"]) or {}
+        needs_tags = force or not draft.get("tags")
+        needs_emb = (
+            force
+            or not draft.get("embedding")
+            or draft.get("embedding_model") != settings.embedding_model
+        )
+        if (needs_tags and settings.llama_base_url) or (needs_emb and settings.embedding_base_url):
+            jobs.enqueue(conn, "analyze_inbox", {"inbox_id": row["id"], "force": force})
+            queued += 1
+    return {"ok": True, "queued": queued}
 
 
 @router.get("/api/inbox-uploads/{inbox_id}/{name}")

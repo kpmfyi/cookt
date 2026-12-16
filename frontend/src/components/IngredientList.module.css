@@ -124,3 +124,26 @@
   background: transparent;
   color: var(--ink-soft);
 }
+
+.subRow {
+  grid-column: 1 / -1;
+  padding: 0 0 8px 1em;
+}
+
+.subLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--brand-border);
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 0.76rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.subLink:hover {
+  filter: brightness(0.96);
+}

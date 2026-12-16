@@ -12,6 +12,7 @@ const PRECACHE = __PRECACHE__;
 const SHELL = `cookt-private-shell-${VERSION}`;
 const DATA = "cookt-private-data-v1";
 const IMAGES = "cookt-private-images-v2";
+const MAX_IMAGE_ENTRIES = 400;
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(["/", ...PRECACHE])));
@@ -33,7 +34,33 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("message", (event) => {
   if (event.data?.type === "skip-waiting") self.skipWaiting();
+  if (event.data?.type === "precache-thumbs" && Array.isArray(event.data.urls)) {
+    event.waitUntil(precacheThumbs(event.data.urls.slice(0, 60)));
+  }
 });
+
+async function trimCache(cacheName, maxEntries) {
+  const cache = await caches.open(cacheName);
+  const keys = await cache.keys();
+  if (keys.length <= maxEntries) return;
+  const excess = keys.slice(0, keys.length - maxEntries);
+  await Promise.all(excess.map((req) => cache.delete(req)));
+}
+
+async function precacheThumbs(urls) {
+  const cache = await caches.open(IMAGES);
+  for (const url of urls) {
+    if (typeof url !== "string" || !url.startsWith("/images/")) continue;
+    if (await cache.match(url)) continue;
+    try {
+      const res = await fetch(url);
+      if (res.ok) await cache.put(url, res);
+    } catch {
+      break;
+    }
+  }
+  await trimCache(IMAGES, MAX_IMAGE_ENTRIES);
+}
 
 async function broadcast(message) {
   const clients = await self.clients.matchAll({ type: "window" });
@@ -43,6 +70,7 @@ async function broadcast(message) {
 async function catalog(request) {
   const cache = await caches.open(DATA);
   const cached = await cache.match("/api/catalog");
+  const wantFresh = request.headers.get("X-Cookt-Fresh") === "1";
   // The phone can be online while the kitchen server is not (502 from the proxy, refused, or hanging).
   const slow = setTimeout(() => void broadcast({ type: "server", up: false }), 5000);
   const refresh = fetch(request, { cache: "no-store" })
@@ -52,7 +80,9 @@ async function catalog(request) {
       if (response.ok) {
         const previous = cached?.headers.get("ETag");
         await cache.put("/api/catalog", response.clone());
-        if (cached && previous !== response.headers.get("ETag")) await broadcast({ type: "catalog-updated" });
+        if (!wantFresh && cached && previous !== response.headers.get("ETag")) {
+          await broadcast({ type: "catalog-updated" });
+        }
       }
       return response;
     })
@@ -61,6 +91,9 @@ async function catalog(request) {
       await broadcast({ type: "server", up: false });
       return null;
     });
+  if (wantFresh) {
+    return (await refresh) || cached || new Response(JSON.stringify({ detail: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } });
+  }
   if (cached) return cached;
   return (await refresh) || new Response(JSON.stringify({ detail: "offline" }), { status: 503, headers: { "Content-Type": "application/json" } });
 }
@@ -82,13 +115,20 @@ async function networkFirst(request, cacheName, timeoutMs) {
   }
 }
 
-async function cacheFirst(request, cacheName) {
+async function cacheFirst(request, cacheName, maxEntries) {
   const cache = await caches.open(cacheName);
   const cached = await cache.match(request);
   if (cached) return cached;
-  const response = await fetch(request);
-  if (response.ok) await cache.put(request, response.clone());
-  return response;
+  try {
+    const response = await fetch(request);
+    if (response.ok) {
+      await cache.put(request, response.clone());
+      if (maxEntries) void trimCache(cacheName, maxEntries);
+    }
+    return response;
+  } catch {
+    return Response.error();
+  }
 }
 
 self.addEventListener("fetch", (event) => {
@@ -118,7 +158,7 @@ self.addEventListener("fetch", (event) => {
     return;
   }
   if (url.pathname.startsWith("/images/")) {
-    event.respondWith(cacheFirst(request, IMAGES));
+    event.respondWith(cacheFirst(request, IMAGES, MAX_IMAGE_ENTRIES));
     return;
   }
   if (url.pathname.startsWith("/assets/") || PRECACHE.includes(url.pathname)) {

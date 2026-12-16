@@ -73,16 +73,28 @@ export function searchIds(query: string): string[] {
   return results.filter((result) => result.score >= floor).map((result) => String(result.id));
 }
 
+let thumbsWarmed = false;
+
 export function setCatalog(catalog: Catalog): void {
   const byId = new Map(catalog.recipes.map((recipe) => [recipe.id, recipe]));
   index = buildIndex(catalog.recipes);
   catalogStore.set({ status: "ready", catalog, byId });
+  if (!thumbsWarmed && typeof navigator !== "undefined" && navigator.onLine && navigator.serviceWorker?.controller) {
+    thumbsWarmed = true;
+    const urls = catalog.recipes.map((r) => r.image?.thumb).filter((u): u is string => Boolean(u)).slice(0, 60);
+    if (urls.length > 0) {
+      navigator.serviceWorker.controller.postMessage({ type: "precache-thumbs", urls });
+    }
+  }
 }
 
 let inflight: Promise<void> | null = null;
 
-export function loadCatalog(): Promise<void> {
-  inflight ??= api<Catalog>("/api/catalog")
+export function loadCatalog(fresh = false): Promise<void> {
+  if (fresh) {
+    inflight = null;
+  }
+  inflight ??= api<Catalog>("/api/catalog", fresh ? { headers: { "X-Cookt-Fresh": "1" }, cache: "no-store" } : undefined)
     .then(setCatalog)
     .catch((error: Error) => {
       if (!catalogStore.get().catalog) catalogStore.set({ status: "error", catalog: null, byId: new Map(), error: error.message });
@@ -109,7 +121,7 @@ export function removeRecipe(id: string): void {
 }
 
 export function refreshCatalog(): void {
-  void loadCatalog();
+  void loadCatalog(true);
 }
 
 export const useCatalog = () => useStore(catalogStore);

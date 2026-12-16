@@ -207,3 +207,16 @@ h2.section {
   font-weight: 600;
   margin-right: auto;
 }
+
+@media (max-width: 699px) {
+  .page {
+    padding: var(--s-3) var(--s-3) var(--s-8);
+  }
+  .sheet {
+    padding: var(--s-3);
+  }
+  .head {
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+}

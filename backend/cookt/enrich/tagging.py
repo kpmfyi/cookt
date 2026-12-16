@@ -151,6 +151,14 @@ class CleanName(BaseModel):
     name: str = Field(max_length=80, description="plain food name, lowercase, no quantity/prep")
 
 
+class DraftTags(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cuisine: list[str] = Field(max_length=2)
+    course: list[str] = Field(max_length=2)
+    protein: list[str] = Field(max_length=2)
+    diet: list[str] = Field(max_length=4)
+
+
 class TagResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cuisine: list[TagEvidence] = Field(max_length=3)
@@ -559,3 +567,59 @@ def tag_recipe(conn: sqlite3.Connection, recipe_id: str) -> list[str]:
     summaries = apply(conn, recipe_id, result)
     log.info("tagged %s: %s", recipe_id, ", ".join(summaries) or "no changes")
     return summaries
+
+
+def classify_draft(
+    conn: sqlite3.Connection, draft: dict[str, Any]
+) -> tuple[dict[str, list[str]], str]:
+    """Fast semantic classification for an inbox draft using the same taxonomy & diet guard."""
+    document = draft["document"]
+    cuisines = known_cuisines(conn)
+    ingredients = "\n".join(i.get("source_text", "") for i in _lines(document))
+    steps = " ".join(
+        step.get("text", "")
+        for s in document.get("instruction_sections", [])
+        for step in s.get("steps", [])
+    )
+    recipe_text = (
+        f"TITLE: {document.get('title') or ''}\n"
+        f"SOURCE: {draft.get('source_site') or ''}\n"
+        f"INGREDIENTS:\n{ingredients[:2500]}\n\n"
+        f"STEPS:\n{steps[:1500]}"
+    )
+    prompt = (
+        "Classify this recipe into controlled tags. Judge by the actual dish and ingredients, "
+        "not deceptive words in the title (e.g. savory scallion/garlic pancakes are bread/side, "
+        "not dessert or breakfast; fish-fragrant eggplant has no fish; oyster sauce or shrimp "
+        "paste as a seasoning does not make a dish shellfish; rice cakes are not dessert).\n"
+        f"- course (1-2 from): {', '.join(COURSES)}\n"
+        f"- protein (1-2 from): {', '.join(PROTEINS)}. Use 'none' when there is no main protein.\n"
+        f"- diet (0-4 from): {', '.join(DIETS)}. Only when EVERY ingredient complies.\n"
+        f"- cuisine (0-2, specific, never 'Asian'/'European'): {', '.join(cuisines)}.\n\n"
+        + llm.untrusted(recipe_text)
+    )
+    model = settings.cook_assistant_model or settings.text_model
+    raw = llm.complete_json(prompt, DraftTags, "draft_tags", model=model, max_tokens=300)
+
+    course = [c.lower() for c in raw.course if c.lower() in COURSES][:2]
+    protein = [p.lower() for p in raw.protein if p.lower() in PROTEINS][:2] or ["none"]
+    if len(protein) > 1 and "none" in protein:
+        protein = [p for p in protein if p != "none"]
+    diets_set = {d.lower() for d in raw.diet if d.lower() in DIETS}
+    blocked = diet_guard(document, diets_set)
+    diet = sorted(diets_set - set(blocked))
+    cuisine = []
+    seen_c: set[str] = set()
+    for c in raw.cuisine:
+        clean = c.strip()
+        if (
+            clean
+            and clean.lower() not in GENERIC_CUISINES | {"none", "n/a", "unknown"}
+            and clean.lower() not in seen_c
+        ):
+            seen_c.add(clean.lower())
+            cuisine.append(clean)
+    return (
+        {"course": course, "cuisine": cuisine[:2], "protein": protein, "diet": diet},
+        model,
+    )
